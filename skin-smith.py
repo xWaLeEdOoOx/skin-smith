@@ -2,8 +2,8 @@
 title: Skin-Smith
 author: Waleed Kh. Tolbah (AKA xWaLeEdOoOx)
 description: a lightweight Open WebUI plugin that extracts TDP theme CSS and loads it as custom CSS.
-required_open_webui_version: 0.11.0
-version: 0.10.1
+required_open_webui_version: 0.13.4
+version: 0.10.2
 """
 
 # Portions of this file (the converter math, preview engine, and shared
