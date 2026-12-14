@@ -3,6 +3,22 @@
 All notable changes to Skin-Smith, newest first. The version number lives in the
 function docstring of `skin-smith.py` (`version:`).
 
+## v0.10.2 — 2026-12-14
+
+- **The floor follows Theme Designer Pro.** `required_open_webui_version` is
+  now **0.13.4** — TDP's floor (their event function requires 0.13.4), and
+  Skin-Smith sets its required version to match, so both engines ask for the
+  same Open WebUI base. Older Open WebUI versions are not supported; the
+  0.11.x / 0.12.x support claims end here.
+- **Docs aligned.** README and OI-README state the floor in the present tense,
+  and the compatibility matrix (roadmap 3.4) lands in the README: the
+  field-verified environments — SQLite and PostgreSQL, both checked for apply,
+  library, restart survival and the admin gate.
+- Nothing else moves: the converter math stays verbatim, the shared-asset
+  registry block stays byte-identical to TDP, and the page's element-ID
+  contract, the admin gate, the persistence layer and the exact success message
+  are untouched. The `skin-smith.py` diff is the two docstring lines.
+
 ## v0.10.1 — 2026-11-15
 
 - **Export JSON.** With a saved slot selected in the library, **Export JSON**

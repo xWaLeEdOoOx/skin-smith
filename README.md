@@ -7,7 +7,7 @@
 
 > **v0.9.5 — your theme now feels the way the Studio preview feels.** Every mode — Dark, Light, OLED, Her — gets its own background. The gradient fills the page and Open WebUI's panels no longer hide it; the sidebar takes a matching tint, and your bubbles, highlights and accents all land in the theme's own colours. Your theme's custom CSS applies in the mode it belongs to, and all of it survives restarts. Same one small file, nothing new to install — update the function, **Apply & Save**.
 
-> **Beta (v0.8.4).** Now supports **Open WebUI 0.11.0+**. New in this line: a **Theme Manager** — save up to 12 themes in a library, pick and apply any of them, all **persisted across Open WebUI restarts**; a **security update** (every state endpoint is admin-gated server-side, with token-revocation checks); and a full **UI/UX overhaul** of the `/skin` page. The conversion engine is proven; please report issues.
+> **Beta (v0.8.4).** New in this line: a **Theme Manager** — save up to 12 themes in a library, pick and apply any of them, all **persisted across Open WebUI restarts**; a **security update** (every state endpoint is admin-gated server-side, with token-revocation checks); and a full **UI/UX overhaul** of the `/skin` page. The conversion engine is proven; please report issues.
 
 ## What it is
 
@@ -44,8 +44,13 @@ In the JSON, two things carry no effect in Skin-Smith, and we say so honestly:
 
 ## Requirements
 
-- **Open WebUI ≥ 0.11.0**
+- **Open WebUI ≥ 0.13.4** — the floor follows Theme Designer Pro: TDP requires ≥ 0.13.4, and Skin-Smith sets its required version to match, so both engines ask for the same Open WebUI base. Older Open WebUI versions are not supported.
 - **SQLite** and **PostgreSQL** — persistence confirmed in the field on both (PostgreSQL on a live Postgres-backed Open WebUI, SQLite on a SQLite install).
+
+| Verified in the field | What was checked |
+|---|---|
+| SQLite install | Apply & Save, theme library, restart survival, admin gate |
+| PostgreSQL install | Apply & Save, theme library, restart survival, admin gate |
 
 ## Install (manual)
 
