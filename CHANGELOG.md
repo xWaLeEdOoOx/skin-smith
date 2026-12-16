@@ -3,6 +3,30 @@
 All notable changes to Skin-Smith, newest first. The version number lives in the
 function docstring of `skin-smith.py` (`version:`).
 
+## v0.24.0 — 2026-12-17
+
+- **Gallery.** The `/skin` page grows a **Gallery** tab beside the Library. It
+  reads a theme manifest and lists the themes as cards — name, author, version,
+  description, a swatch per mode (computed through the same converter that
+  applies the theme), and badges for gradient / custom CSS / overrides — with
+  search and filters. Cards are metadata only; the theme JSON is fetched only
+  when you click. **Preview** loads a theme into the editor and previews it in
+  every mode; **Get into library** saves it as a new slot (the existing name and
+  cap rules apply) and opens it in the editor, where the usual loop — mix, edit,
+  save as new, export JSON — takes over.
+- **Source picker.** The gallery reads a list of `{name, catalogUrl}` sources,
+  and ships with Theme Designer Pro's catalog (36 themes, credited to @G30 /
+  silentoplayz, MIT). Every later source — our own library included — is one
+  entry away; the engine does not change.
+- **Import from link.** The Source card gains a URL field: paste any theme JSON
+  URL and it loads into the editor. Fetches are client-side and https-only; a
+  host that blocks cross-origin reads simply fails with a status chip that
+  points at Upload JSON.
+- **Network is optional.** The gallery and import are opt-in readers. Apply &
+  Save, persistence, the converter and the admin gate work fully offline; a
+  failed catalog fetch is a status chip, never a page error. No theme is baked
+  into the file — it stays the one self-contained function.
+
 ## v0.23.0 — 2026-12-17
 
 - **The previewer carries no runtime.** The `/skin` preview is the sandboxed
