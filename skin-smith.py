@@ -3,7 +3,7 @@ title: Skin-Smith
 author: Waleed Kh. Tolbah (AKA xWaLeEdOoOx)
 description: a lightweight Open WebUI plugin that extracts TDP theme CSS and loads it as custom CSS.
 required_open_webui_version: 0.13.4
-version: 0.10.2
+version: 0.21.0
 """
 
 # Portions of this file (the converter math, preview engine, and shared
@@ -232,22 +232,56 @@ CONVERTER_SRC = r"""/* =========================================================
    Open WebUI Theme Converter — engine
    TDP theme JSON -> Open WebUI Custom CSS
 
-   themeVars(), adjustHexIntensity(), gradientLayers(),
-   accentColor(), STEPS, LIGHTNESS_MAP, ACCENTS are ported
-   VERBATIM from silentoplayz/theme-designer-pro-presets
-   (docs/assets/preview.js). Do not alter their math.
+   Palette math (themeVars, getVariablesMap, baseScaleVars,
+   rampLightness, rampStepColor, accentColor, STEPS,
+   LIGHTNESS_MAP, ACCENTS) and the custom-CSS / structural
+   ports are VERBATIM from silentoplayz/
+   theme-designer-pro-presets (shipping generator,
+   event-function/theme_designer_pro_event.py v1.28.0).
+   The gradient math (gradientLayers, adjustHexIntensity)
+   keeps its older port; it re-syncs in a later pass.
+   Do not alter their math.
    ============================================================ */
 
 (function () {
   'use strict';
 
-  // ---- Verbatim palette math (preview.js) ----
+  // ---- Verbatim palette math (v1.28.0 generator) ----
 
   const STEPS = [50, 100, 200, 300, 400, 500, 600, 700, 800, 850, 900, 950];
   const LIGHTNESS_MAP = {
     50: 0.98, 100: 0.94, 200: 0.92, 300: 0.85, 400: 0.77, 500: 0.69,
     600: 0.51, 700: 0.42, 800: 0.32, 850: 0.27, 900: 0.2, 950: 0.16,
   };
+
+  // TDP's readable-Lightness ramp (v1.28.0 generator L10699-10705): up to the
+  // 20% default the Lightness slider slides the whole ramp, as it always has.
+  // Above it, step 50 stays put and the rest close in on it, so text keeps
+  // its distance from the background: Dark's background (step 900) rises to
+  // at most 0.45, Light's text (base-1000) falls to at most about 0.31, and
+  // nothing runs together at the ends.
+  const RAMP_LIGHTEST = 0.98, RAMP_SPAN = 0.78, RAMP_RISE = 0.25;
+
+  function rampLightness(baseL, l) {
+    if (!(l > 0.20)) return baseL + (l - 0.20);
+    const u = Math.min(1, (l - 0.20) / 0.80);
+    const rise = RAMP_RISE * (1 - (1 - u) * (1 - u));
+    return RAMP_LIGHTEST - (RAMP_LIGHTEST - baseL) / RAMP_SPAN * (RAMP_SPAN - rise);
+  }
+
+  // One ramp step, with chroma and lightness already scaled to 0-1 (L10708)
+  function rampStepColor(step, h, c, l) {
+    const targetL = Math.max(0.00, Math.min(0.98, rampLightness(LIGHTNESS_MAP[step], l)));
+    return `oklch(${targetL.toFixed(3)} ${c.toFixed(3)} ${c === 0 ? 0 : h})`;
+  }
+
+  // TDP's _cssNum (L9020): a finite number or numeric string, else the
+  // fallback (0 when none is given).
+  function cssNum(v, fallback) {
+    const n = toFiniteNumber(v);
+    if (n !== null) return n;
+    return fallback === undefined ? 0 : fallback;
+  }
 
   // The accents a theme's CSS reads: [mode field, custom property, hue shift]
   const ACCENTS = [['accent', '--tdp-accent', 0], ['accent2', '--tdp-accent-2', 40], ['accent3', '--tdp-accent-3', -40]];
@@ -258,40 +292,107 @@ CONVERTER_SRC = r"""/* =========================================================
     return `oklch(${dark ? 0.74 : 0.56} ${ac.toFixed(3)} ${((h + shift + 360) % 360).toFixed(1)})`;
   }
 
-  function themeVars(mode, modeKey) {
+  // TDP's getVariablesMap (v1.28.0 L11428): the palette block, sanitized —
+  // this map becomes served CSS and the theme can come from an imported
+  // third party, so every value goes through cssTok.
+  function getVariablesMap(config) {
     const vars = {};
-    const paletteOn = !mode || mode.paletteEnabled !== false;
-    const h = mode && mode.h != null ? mode.h : 250;
-    const c = paletteOn && mode ? (mode.c || 0) / 1000 : 0;
-    const l = mode && mode.l != null ? mode.l / 100 : 0.2;
-    const deltaL = paletteOn ? l - 0.2 : 0;
-    const ov = (paletteOn && mode && mode.overrides) || {};
-
-    vars['--tdp-hue'] = String(h);
-    vars['--tdp-chroma'] = String(paletteOn && mode ? (mode.c || 0) : 0);
+    const h = cssNum(config.h, 0), c = cssNum(config.c, 0) / 1000, l = cssNum(config.l, 0) / 100;
+    const ov = config.overrides || {};
     STEPS.forEach((step) => {
-      const targetL = Math.max(0, Math.min(0.98, LIGHTNESS_MAP[step] + deltaL));
-      const computed = `oklch(${targetL.toFixed(3)} ${c.toFixed(3)} ${c === 0 ? 0 : h})`;
-      vars[`--color-gray-${step}`] = ov[`--color-gray-${step}`] || computed;
+      const computed = rampStepColor(step, h, c, l);
+      const raw = ov[`--color-gray-${step}`];
+      vars[`--color-gray-${step}`] = raw ? cssTok(raw, computed) : computed;
     });
+    return vars;
+  }
 
-    const dark = modeKey !== 'light' && modeKey !== 'her';
+  // TDP's baseScaleVars (v1.28.0 L11451): Open WebUI's base scale from the
+  // palette. Its UI colours are base-* utilities, each reading --app-base-0
+  // to --app-base-1000 (src/tailwind.css after 0.13.4). The ramp gives 50 to
+  // 950; the ends follow it the way Open WebUI mixes them from its two seeds,
+  // --app-bg and --app-fg: 0 is the light end, 1000 the dark one, and in Dark
+  // the dark end is the background 60% toward black. The palette keeps its
+  // --color-gray-* names in saved themes; those names are set here too, to
+  // the base scale, so theme CSS that reads var(--color-gray-*) keeps the
+  // theme's colours.
+  function baseScaleVars(vars, config, mode) {
+    const h = cssNum(config.h, 0), c = cssNum(config.c, 0) / 1000, l = cssNum(config.l, 0) / 100;
+    const dark = mode === 'dark' || mode === 'oled';
+    const end = (lightness) => `oklch(${Math.max(0, Math.min(1, rampLightness(lightness, l))).toFixed(3)} ${c.toFixed(3)} ${c === 0 ? 0 : h})`;
+    const out = { '--app-base-0': end(1) };
+    STEPS.forEach((step) => { out[`--app-base-${step}`] = vars[`--color-gray-${step}`]; });
+    out['--app-base-1000'] = dark ? `color-mix(in oklab, ${vars['--color-gray-900']}, black 60%)` : end(0);
+    out['--app-bg'] = dark ? vars['--color-gray-900'] : out['--app-base-0'];
+    out['--app-fg'] = dark ? out['--app-base-0'] : out['--app-base-1000'];
+    STEPS.forEach((step) => { out[`--color-gray-${step}`] = `var(--app-base-${step})`; });
+    return out;
+  }
+
+  // A manual override can name a step the old way (--color-gray-900) or the
+  // base scale's way (--app-base-900); both set the base scale (L11466).
+  function baseStepName(name) { return name.replace(/^--color-gray-(\d+)$/, '--app-base-$1'); }
+
+  // A user's own Theme Colors (Settings > General) win over the palette:
+  // Open WebUI sets them as --app-bg / --app-fg in <html>'s style attribute,
+  // and the base scale is then mixed from them (L11472).
+  function ownColorsYield(sel) {
+    return sel.split(',').map((s) => `${s.trim()}:not([style*="--app-bg"])`).join(', ');
+  }
+
+  // The palette block for a mode: TDP's base scale, or {} when the palette is
+  // off — TDP then sets none of the base scale, so Open WebUI's own colours,
+  // a user's Theme Colors included, apply. `extra` (OLED's true black) lands
+  // on the ramp before the scale is built, so the whole scale stays black.
+  // Skin-Smith's mode fallbacks feed the same palette defaults TDP's designer
+  // has: h 250, c 0, l 20 (DEFAULT_MODE_DATA).
+  function paletteVars(mode, modeKey, extra) {
+    if (!mode || mode.paletteEnabled === false) return {};
+    const cfg = Object.assign({ h: 250, c: 0, l: 20 }, mode);
+    const vars = getVariablesMap(cfg);
+    if (extra) Object.assign(vars, extra);
+    return baseScaleVars(vars, cfg, modeKey);
+  }
+
+  // TDP's accentVars / generatedAccent (v1.28.0 L9769-9782): the three
+  // accents, set or generated, palette on or off, so theme CSS can always use
+  // them. Plus --tdp-hue / --tdp-chroma: TDP v1.28.0 no longer emits them,
+  // but Skin-Smith keeps them for theme CSS that reads them (inert; the
+  // Studio preview still reads them too).
+  function accentVars(mode, modeKey) {
+    const cfg = Object.assign({ h: 250, c: 0, l: 20 }, mode || {});
+    const dark = modeKey === 'dark' || modeKey === 'oled';
+    const hue = cssNum(cfg.h, 0);
+    const chroma = mode && mode.paletteEnabled !== false ? cssNum(cfg.c, 0) : 0;
+    const out = { '--tdp-hue': String(hue), '--tdp-chroma': String(chroma) };
     ACCENTS.forEach(([key, name, shift]) => {
       const set = mode && typeof mode[key] === 'string' && /^#[0-9a-fA-F]{6}$/.test(mode[key]) ? mode[key].toLowerCase() : '';
-      vars[name] = set || accentColor(Number(h) || 0, paletteOn && mode ? Number(mode.c) || 0 : 0, dark, shift);
+      out[name] = set || accentColor(hue, chroma, dark, shift);
     });
+    return out;
+  }
 
-    // Manual variable overrides win over the generated palette
-    if (mode && mode.manualOverridesEnabled !== false && typeof mode.manualOverrides === 'string') {
-      mode.manualOverrides.split('\n').forEach((line) => {
-        const t = line.trim();
-        if (t.startsWith('--') && t.includes(':') && !/[{}]/.test(t)) {
-          const idx = t.indexOf(':');
-          vars[t.slice(0, idx).trim()] = t.slice(idx + 1).replace(/;\s*$/, '').trim();
-        }
-      });
-    }
-    return vars;
+  // Manual overrides win over the generated palette (B6: user text is already
+  // neutralized in readMode). TDP names a step override the base scale's way,
+  // so an override sets the scale itself.
+  function manualOverrideVars(mode) {
+    const out = {};
+    if (!mode || mode.manualOverridesEnabled === false || typeof mode.manualOverrides !== 'string') return out;
+    mode.manualOverrides.split('\n').forEach((line) => {
+      const t = line.trim();
+      if (t.startsWith('--') && t.includes(':') && !/[{}]/.test(t)) {
+        const idx = t.indexOf(':');
+        out[baseStepName(t.slice(0, idx).trim())] = t.slice(idx + 1).replace(/;\s*$/, '').trim();
+      }
+    });
+    return out;
+  }
+
+  // The full var map for a mode: base scale, accents, manual overrides. The
+  // preview consumes this — buildMockSrcdoc emits opts.vars and reads
+  // --color-gray-*, which resolve through the --app-base-* re-point.
+  function themeVars(mode, modeKey) {
+    return Object.assign(paletteVars(mode, modeKey), accentVars(mode, modeKey), manualOverrideVars(mode));
   }
 
   function adjustHexIntensity(hex, intensity) {
@@ -311,10 +412,11 @@ CONVERTER_SRC = r"""/* =========================================================
   }
 
   // ---- Clamps, ported from TDP's generator (theme_designer_pro_event.py
-  // L9085-9121) ---- Out-of-range or wrong-typed values fall back to the
-  // default rather than being dropped, so a partially malformed theme still
-  // loads. Applied in readMode to PRESENT keys only, so Skin-Smith's own mode
-  // fallbacks (missing oled = dark with l=0, missing her = light) stay exactly
+  // L10064-10111, _toFiniteNumber L9011) ---- Out-of-range or wrong-typed
+  // values fall back to the default rather than being dropped, so a partially
+  // malformed theme still loads. Applied in readMode to PRESENT keys only, so
+  // Skin-Smith's own mode fallbacks (missing oled = dark with l=0, missing
+  // her = light) stay exactly
   // as they are. Studio.js exports are already clamped by TDP's designer;
   // these clamps are for theme JSON that did not come through it.
   const _MODE_NUM_BOUNDS = {
@@ -546,7 +648,7 @@ CONVERTER_SRC = r"""/* =========================================================
   }
 
   // TDP's structural transparency layer, ported from getBgRules
-  // (theme_designer_pro_event.py L11591-11635). A mode with a gradient must have
+  // (theme_designer_pro_event.py L12954). A mode with a gradient must have
   // Open WebUI's opaque panels cleared, or the scoped gradient stays hidden
   // behind them. TDP's designer/auth selectors (#theme-designer-container,
   // #auth-container, #auth-page, #auth-login-card, #owui-theme-bg-color) are
@@ -653,7 +755,7 @@ CONVERTER_SRC = r"""/* =========================================================
   }
 
   // @keyframes hoisting, ported from TDP's extractKeyframes
-  // (theme_designer_pro_event.py L11376). A @keyframes block nested inside a
+  // (theme_designer_pro_event.py L12653). A @keyframes block nested inside a
   // scoped rule is not CSS, so it moves out of the block. Comments and strings
   // are blanked to spaces first (same length, indices line up): a brace or
   // @keyframes inside a comment is not CSS. An unbalanced block stays put.
@@ -682,7 +784,7 @@ CONVERTER_SRC = r"""/* =========================================================
   }
 
   // Custom CSS block, mirroring TDP's buildCustomCss
-  // (theme_designer_pro_event.py L11585-11600). A nested :root / html inside a
+  // (theme_designer_pro_event.py L12636). A nested :root / html inside a
   // scoped block compiles to ".dark :root" / ".dark html", which never matches,
   // so TDP turns them into & (the parent selector) and hoists @keyframes out.
   // autoScope false = raw pass-through, :root rewritten to :is(selector).
@@ -712,14 +814,23 @@ CONVERTER_SRC = r"""/* =========================================================
     parts.push(`   manual overrides, gradient, custom CSS).`);
     parts.push(`   Paste into Settings -> Interface -> Custom CSS. */`);
 
-    // Mode blocks: palette + accents + manual overrides, scoped to Open WebUI's selectors
+    // Mode blocks, as TDP assembles them: the base scale first, gated to
+    // yield to a user's own Theme Colors (--app-bg set on <html> by Settings
+    // > General); then the accents and manual overrides, ungated — palette
+    // on or off, theme CSS can always use the accents.
     MODES.forEach((k) => {
       const mode = readMode(theme, k);
-      const vars = themeVars(mode, k);
-      if (k === 'oled') Object.assign(vars, OLED_OVERRIDE);
+      // OLED's true black lands on the ramp before the scale is built, so the
+      // whole base scale stays black. The marker selector only exists on
+      // 0.13.4, which has no base scale to read; kept for that version.
+      const base = paletteVars(mode, k, k === 'oled' ? OLED_OVERRIDE : null);
       parts.push('');
       parts.push(`/* ${k.toUpperCase()} */`);
-      parts.push(varsBlock(SELECTORS[k], vars));
+      if (Object.keys(base).length) {
+        parts.push(varsBlock(ownColorsYield(SELECTORS[k]), base));
+      }
+      const rest = Object.assign(accentVars(mode, k), manualOverrideVars(mode));
+      parts.push(varsBlock(SELECTORS[k], rest));
     });
 
     // Structural layer, ported from TDP's getBgRules: the body + sidebar base
@@ -771,6 +882,18 @@ CONVERTER_SRC = r"""/* =========================================================
   function previewFeed(theme, modeKey) {
     const mode = readMode(theme, modeKey);
     const vars = themeVars(mode, modeKey);
+    if (mode.paletteEnabled === false) {
+      // Palette off: the served CSS sets none of the base scale, so Open
+      // WebUI's own colours apply (a user's Theme Colors included). The
+      // preview still shows the default grey ramp, with the mode's step
+      // overrides applied, as TDP's designer preview does.
+      const ov = manualOverrideVars(mode);
+      STEPS.forEach((step) => {
+        const name = `--color-gray-${step}`;
+        const over = ov[baseStepName(name)];
+        vars[name] = over !== undefined ? over : rampStepColor(step, 250, 0, 0.2);
+      });
+    }
     if (modeKey === 'oled') Object.assign(vars, OLED_OVERRIDE);
     const gradient = mode.gradientEnabled ? gradientLayers(mode) : null;
     const customCSS = mode.customCssEnabled && typeof mode.customCSS === 'string' ? mode.customCSS : '';
@@ -779,7 +902,11 @@ CONVERTER_SRC = r"""/* =========================================================
 
   window.TDPConverter = {
     STEPS, LIGHTNESS_MAP, ACCENTS,
-    themeVars, adjustHexIntensity, gradientLayers, accentColor,
+    RAMP_LIGHTEST, RAMP_SPAN, RAMP_RISE,
+    themeVars, getVariablesMap, paletteVars, accentVars, manualOverrideVars,
+    baseScaleVars, baseStepName, ownColorsYield,
+    rampLightness, rampStepColor, cssNum,
+    adjustHexIntensity, gradientLayers, accentColor,
     readMode, convert, previewFeed,
     SELECTORS, OLED_OVERRIDE, gradientBlock,
   };
