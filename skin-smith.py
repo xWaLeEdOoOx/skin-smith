@@ -3,7 +3,7 @@ title: Skin-Smith
 author: Waleed Kh. Tolbah (AKA xWaLeEdOoOx)
 description: a lightweight Open WebUI plugin that extracts TDP theme CSS and loads it as custom CSS.
 required_open_webui_version: 0.13.4
-version: 0.22.0
+version: 0.23.0
 """
 
 # Portions of this file (the converter math, preview engine, and shared
@@ -1090,8 +1090,8 @@ CONVERTER_SRC = r"""/* =========================================================
 """
 PREVIEW_SRC = r"""/* ========================================
    Theme Designer Pro website
-   Live preview engine: Canvas FX and the
-   sandboxed mock UI
+   Live preview engine: the sandboxed
+   mock UI
    ======================================== */
 
 (function () {
@@ -1099,143 +1099,6 @@ PREVIEW_SRC = r"""/* ========================================
 
   // The mock's logo resolves against this script, so it loads from any page
   const LOGO = new URL('owui-logo.png', (document.currentScript && document.currentScript.src) || location.href).href;
-
-  // ---- Canvas FX engine (Worker-only, mirrors the designer's protocol) ----
-  //
-  // Scripts run in a Web Worker from a Blob URL with an OffscreenCanvas —
-  // the same execution model the designer uses. There is deliberately no
-  // main-thread eval fallback here: on browsers without OffscreenCanvas the
-  // preview shows a notice instead of executing gallery code in page scope.
-
-  function startCanvasEngine(scriptText, stage, statusFn) {
-    if (typeof HTMLCanvasElement === 'undefined' || !HTMLCanvasElement.prototype.transferControlToOffscreen) {
-      statusFn('Live Canvas FX preview needs a browser with OffscreenCanvas support (Chrome, Edge, Firefox, Safari 17+).');
-      return null;
-    }
-
-    const canvas = document.createElement('canvas');
-    canvas.className = 'preview-canvas';
-    canvas.width = stage.clientWidth;
-    canvas.height = stage.clientHeight;
-    stage.appendChild(canvas);
-
-    const blob = new Blob([scriptText], { type: 'application/javascript' });
-    const objectURL = URL.createObjectURL(blob);
-    let worker;
-    try {
-      worker = new Worker(objectURL);
-    } catch (err) {
-      URL.revokeObjectURL(objectURL);
-      canvas.remove();
-      statusFn('Could not start the animation worker: ' + err.message);
-      return null;
-    }
-
-    worker.onerror = (e) => {
-      statusFn('Script error: ' + (e.message || 'the animation failed to run.'));
-    };
-
-    const offscreen = canvas.transferControlToOffscreen();
-    const post = (msg, transfer) => { try { worker.postMessage(msg, transfer); } catch (_) { /* worker gone */ } };
-    post(
-      {
-        type: 'init',
-        canvas: offscreen,
-        width: stage.clientWidth,
-        height: stage.clientHeight,
-        env: { authToken: '', baseUrl: '', locale: navigator.language, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone },
-      },
-      [offscreen]
-    );
-
-    // rAF-coalesced pointer pump + immediate click/touch, per the engine contract
-    let pendingMove = null;
-    let rafId = null;
-    const pump = () => {
-      rafId = null;
-      if (pendingMove) { post(pendingMove); pendingMove = null; }
-    };
-    const queueMove = (x, y) => {
-      pendingMove = { type: 'mousemove', x, y };
-      if (!rafId) rafId = requestAnimationFrame(pump);
-    };
-
-    const safeXY = (e) => { try { return { x: e.clientX, y: e.clientY }; } catch (_) { return null; } };
-    const onMove = (e) => { const p = safeXY(e); if (p) queueMove(p.x, p.y); };
-    const onClick = (e) => { const p = safeXY(e); if (p) post({ type: 'click', x: p.x, y: p.y }); };
-    const onDown = (e) => { const p = safeXY(e); if (p) post({ type: 'mousedown', x: p.x, y: p.y }); };
-    const onUp = (e) => { const p = safeXY(e); if (p) post({ type: 'mouseup', x: p.x, y: p.y }); };
-    const touches = (e) => { try { return Array.from(e.touches.length ? e.touches : e.changedTouches).map((t) => ({ x: t.clientX, y: t.clientY })); } catch (_) { return []; } };
-    const onTouchStart = (e) => {
-      const c = touches(e);
-      post({ type: 'touchstart', touches: c });
-      if (c[0]) post({ type: 'mousedown', x: c[0].x, y: c[0].y });
-    };
-    const onTouchMove = (e) => {
-      const c = touches(e);
-      post({ type: 'touchmove', touches: c });
-      if (c[0]) queueMove(c[0].x, c[0].y);
-    };
-    const onTouchEnd = (e) => {
-      const c = touches(e);
-      post({ type: 'touchend', touches: c });
-      if (c[0]) post({ type: 'mouseup', x: c[0].x, y: c[0].y });
-    };
-    const onResize = () => post({ type: 'resize', width: stage.clientWidth, height: stage.clientHeight });
-    const onBridge = (e) => {
-      const d = e.data;
-      if (!d || d.__tdpPreview !== true) return;
-      switch (d.kind) {
-        case 'mousemove': queueMove(d.x, d.y); break;
-        case 'click': post({ type: 'click', x: d.x, y: d.y }); break;
-        case 'mousedown': post({ type: 'mousedown', x: d.x, y: d.y }); break;
-        case 'mouseup': post({ type: 'mouseup', x: d.x, y: d.y }); break;
-        case 'touchstart':
-          post({ type: 'touchstart', touches: d.touches });
-          if (d.touches && d.touches[0]) post({ type: 'mousedown', x: d.touches[0].x, y: d.touches[0].y });
-          break;
-        case 'touchmove':
-          post({ type: 'touchmove', touches: d.touches });
-          if (d.touches && d.touches[0]) queueMove(d.touches[0].x, d.touches[0].y);
-          break;
-        case 'touchend':
-          post({ type: 'touchend', touches: d.touches });
-          if (d.touches && d.touches[0]) post({ type: 'mouseup', x: d.touches[0].x, y: d.touches[0].y });
-          break;
-      }
-    };
-
-    window.addEventListener('message', onBridge);
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('click', onClick, true);
-    window.addEventListener('mousedown', onDown, true);
-    window.addEventListener('mouseup', onUp, true);
-    window.addEventListener('touchstart', onTouchStart, { passive: true });
-    window.addEventListener('touchmove', onTouchMove, { passive: true });
-    window.addEventListener('touchend', onTouchEnd, { passive: true });
-    window.addEventListener('resize', onResize);
-
-    return {
-      sendContext(detail) {
-        post(Object.assign({ type: 'context' }, detail));
-      },
-      destroy() {
-        window.removeEventListener('message', onBridge);
-        window.removeEventListener('mousemove', onMove);
-        window.removeEventListener('click', onClick, true);
-        window.removeEventListener('mousedown', onDown, true);
-        window.removeEventListener('mouseup', onUp, true);
-        window.removeEventListener('touchstart', onTouchStart);
-        window.removeEventListener('touchmove', onTouchMove);
-        window.removeEventListener('touchend', onTouchEnd);
-        window.removeEventListener('resize', onResize);
-        if (rafId) cancelAnimationFrame(rafId);
-        worker.terminate();
-        URL.revokeObjectURL(objectURL);
-        canvas.remove();
-      },
-    };
-  }
 
   // ---- Mock Open WebUI chat (inert sandboxed iframe) ----
 
@@ -1634,7 +1497,7 @@ PREVIEW_SRC = r"""/* ========================================
       ? 'color-mix(in srgb, #ffffff 5%, transparent)'
       : 'color-mix(in srgb, var(--color-gray-500) 5%, transparent)';
 
-    const hasInnerFx = !!(opts.canvasScript || opts.gradient);
+    const hasInnerFx = !!opts.gradient;
     const effectsOn = opts.transparent || hasInnerFx;
     const structural = effectsOn
       ? `
@@ -2316,7 +2179,6 @@ ${safeCSS}
 </style>
 </head>
 <body data-initial-chat="${esc(opts.initialChat || 'default')}" data-sidebar-collapsed="${opts.initialCollapsed ? '1' : '0'}">
-${opts.canvasScript ? '<canvas id="owui-theme-canvas-bg" style="position:fixed;top:0;left:0;width:100vw;height:100vh;z-index:0;pointer-events:none;"></canvas>' : ''}
 <div class="app">
   <div class="sidebar-rail">
     <div class="rail-group">
@@ -2483,117 +2345,6 @@ ${opts.canvasScript ? '<canvas id="owui-theme-canvas-bg" style="position:fixed;t
   }
 })();
 </script>
-${opts.canvasScript ? `<script type="application/json" id="cfx-src">${JSON.stringify(opts.canvasScript).replace(/</g, '\\u003c')}</script>
-<script>
-(function () {
-  var el = document.getElementById('cfx-src');
-  var canvas = document.getElementById('owui-theme-canvas-bg');
-  if (!el || !canvas) return;
-  var report = function (text) { try { parent.postMessage({ __tdpPreview: true, kind: 'status', text: text }, '*'); } catch (e) {} };
-  if (!canvas.transferControlToOffscreen) { report('Live Canvas FX preview needs a browser with OffscreenCanvas support.'); return; }
-  var src;
-  try { src = JSON.parse(el.textContent); } catch (e) { return; }
-  // A frame that was just added can run this before it has a size, and a
-  // script started at 0x0 can divide by it, so wait until it has one
-  var px = null;
-  var toRgb = function (value) {
-    if (!px) { var c = document.createElement('canvas'); c.width = c.height = 1; px = c.getContext('2d', { willReadFrequently: true }); }
-    px.clearRect(0, 0, 1, 1);
-    px.fillStyle = '#808080';
-    px.fillStyle = value;
-    px.fillRect(0, 0, 1, 1);
-    var d = px.getImageData(0, 0, 1, 1).data;
-    return [d[0], d[1], d[2]];
-  };
-  // The same function as the designer's bootloader (theme_designer_pro_event.py)
-  function buildCanvasTheme(readVar, toRgb, mode, hue, chroma, set) {
-    var dark = mode === 'dark' || mode === 'oled';
-    var hex = function(c) { return '#' + c.map(function(v) { return (v < 16 ? '0' : '') + v.toString(16); }).join(''); };
-    var ramp = {}, rampRgb = {};
-    [50, 100, 200, 300, 400, 500, 600, 700, 800, 850, 900, 950].forEach(function(s) {
-      rampRgb[s] = toRgb(readVar('--color-gray-' + s) || '#808080');
-      ramp[s] = hex(rampRgb[s]);
-    });
-    // Accents in the theme's hue, as colorful as the theme itself
-    var ac = chroma > 0 ? Math.min(0.18, Math.max(0.06, chroma / 250)) : 0;
-    var al = dark ? 0.74 : 0.56;
-    var accent = function(dh) { return toRgb('oklch(' + al + ' ' + ac.toFixed(3) + ' ' + ((hue + dh + 360) % 360).toFixed(1) + ')'); };
-    // A theme can set its own accents as '#rrggbb'. Checked again
-    // here: the state can come from an older build or be edited.
-    var pick = function(k, dh) {
-      var v = set && set[k];
-      return typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? toRgb(v.toLowerCase()) : accent(dh);
-    };
-    var src = {
-      background: rampRgb[dark ? 900 : 50], surface: rampRgb[dark ? 850 : 100],
-      text: rampRgb[dark ? 100 : 900], muted: rampRgb[dark ? 400 : 500],
-      accent: pick('accent', 0), accent2: pick('accent2', 40), accent3: pick('accent3', -40)
-    };
-    var colors = {}, rgb = {};
-    Object.keys(src).forEach(function(k) {
-      colors[k] = hex(src[k]);
-      rgb[k] = src[k].map(function(v) { return Math.round(v / 2.55) / 100; });
-    });
-    return { type: 'theme', mode: mode, dark: dark, hue: hue, chroma: chroma / 1000, colors: colors, rgb: rgb, ramp: ramp };
-  }
-  // What the mock chat says about itself (see sendContext), kept until the
-  // worker starts
-  var toWorker = null, waiting = null;
-  window.addEventListener('tdp-context', function (e) {
-    var m = Object.assign({ type: 'context' }, e.detail);
-    if (toWorker) toWorker(m);
-    else if (!('exactTokens' in m)) waiting = m;
-  });
-  var started = false;
-  var start = function () {
-    if (started || !window.innerWidth || !window.innerHeight) return;
-    started = true;
-    window.removeEventListener('resize', start);
-    canvas.width = window.innerWidth; canvas.height = window.innerHeight;
-    var url = URL.createObjectURL(new Blob([src], { type: 'application/javascript' }));
-    var worker;
-    try { worker = new Worker(url); } catch (e) { report('Could not start the animation worker: ' + e.message); return; }
-    worker.onerror = function (e) { report('Script error: ' + (e.message || 'the animation failed to run.')); };
-    var off = canvas.transferControlToOffscreen();
-    var wpost = function (m, t) { try { worker.postMessage(m, t); } catch (e) {} };
-    // The palette channel, as the designer sends it: with init, then on change
-    var lastTheme = '';
-    var theme = function () {
-      try {
-        var cs = getComputedStyle(document.documentElement);
-        var dt = document.documentElement.getAttribute('data-theme');
-        var mode = dt === 'oled-dark' ? 'oled' : dt === 'her' || dt === 'light' ? dt : 'dark';
-        // A set accent reaches the frame as a hex --tdp-accent, a generated one as oklch()
-        var set = { accent: cs.getPropertyValue('--tdp-accent').trim(), accent2: cs.getPropertyValue('--tdp-accent-2').trim(), accent3: cs.getPropertyValue('--tdp-accent-3').trim() };
-        var t = buildCanvasTheme(function (n) { return cs.getPropertyValue(n).trim(); }, toRgb, mode,
-          parseFloat(cs.getPropertyValue('--tdp-hue')) || 0, parseFloat(cs.getPropertyValue('--tdp-chroma')) || 0, set);
-        lastTheme = JSON.stringify(t);
-        return t;
-      } catch (e) { return null; }
-    };
-    wpost({ type: 'init', canvas: off, width: window.innerWidth, height: window.innerHeight, env: { authToken: '', baseUrl: '', locale: navigator.language, timezone: '' }, theme: theme() }, [off]);
-    toWorker = wpost;
-    if (waiting) { wpost(waiting); waiting = null; }
-    window.addEventListener('tdp-palette', function () {
-      var before = lastTheme, t = theme();
-      if (t && lastTheme !== before) wpost(t);
-    });
-    var pend = null, raf = null;
-    var pump = function () { raf = null; if (pend) { wpost(pend); pend = null; } };
-    var qm = function (x, y) { pend = { type: 'mousemove', x: x, y: y }; if (!raf) raf = requestAnimationFrame(pump); };
-    var xy = function (e) { try { return { x: e.clientX, y: e.clientY }; } catch (err) { return null; } };
-    window.addEventListener('mousemove', function (e) { var p = xy(e); if (p) qm(p.x, p.y); }, { passive: true });
-    window.addEventListener('click', function (e) { var p = xy(e); if (p) wpost({ type: 'click', x: p.x, y: p.y }); }, true);
-    window.addEventListener('mousedown', function (e) { var p = xy(e); if (p) wpost({ type: 'mousedown', x: p.x, y: p.y }); }, true);
-    window.addEventListener('mouseup', function (e) { var p = xy(e); if (p) wpost({ type: 'mouseup', x: p.x, y: p.y }); }, true);
-    window.addEventListener('touchstart', function (e) { try { var t = e.touches[0]; if (t) wpost({ type: 'mousedown', x: t.clientX, y: t.clientY }); } catch (err) {} }, { passive: true });
-    window.addEventListener('touchmove', function (e) { try { var t = e.touches[0]; if (t) qm(t.clientX, t.clientY); } catch (err) {} }, { passive: true });
-    window.addEventListener('resize', function () { if (window.innerWidth && window.innerHeight) wpost({ type: 'resize', width: window.innerWidth, height: window.innerHeight }); });
-  };
-  window.addEventListener('resize', start);
-  (function wait() { start(); if (!started) requestAnimationFrame(wait); })();
-})();
-</script>` : ''}
 <script>
 (function () {
   var post = function (kind, data) {

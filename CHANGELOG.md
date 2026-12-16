@@ -3,6 +3,15 @@
 All notable changes to Skin-Smith, newest first. The version number lives in the
 function docstring of `skin-smith.py` (`version:`).
 
+## v0.23.0 — 2026-12-17
+
+- **The previewer carries no runtime.** The `/skin` preview is the sandboxed
+  mock UI alone: the Canvas FX engine, its canvas element and the script feed
+  that animated behind the mock are out of the file. What you preview is what
+  ships — palette, gradients, the structural layer, custom CSS, nothing
+  animated behind the panels. The applied skin was never affected: Canvas FX
+  was always out of the CSS scope, and themes convert byte for byte as before.
+
 ## v0.22.0 — 2026-12-16
 
 - **The converter is re-synced to TDP v1.28.0's shipping generator.** The
