@@ -3,6 +3,62 @@
 All notable changes to Skin-Smith, newest first. The version number lives in the
 function docstring of `skin-smith.py` (`version:`).
 
+## v0.21.0 — 2026-12-16
+
+- **The base is held.** Open WebUI's newer builds color their UI from a base
+  scale: the `base-*` utilities read `--app-base-0` … `--app-base-1000`, mixed
+  from two seeds, `--app-bg` / `--app-fg`. The converter now emits TDP's base
+  scale per mode — a verbatim port of `baseScaleVars` from TDP v1.28.0's
+  shipping generator: the ramp gives 50 to 950, the ends follow it the way
+  Open WebUI mixes them from its seeds, and in Dark the dark end is the
+  background 60% toward black. `--color-gray-*` is re-pointed to
+  `var(--app-base-*)`, so theme CSS that reads the gray ramp keeps the theme's
+  colors. A TDP theme now drives Open WebUI's own UI colors directly — the
+  Studio result, held on the newer Open WebUI builds that retired the old
+  default themes and Her.
+- **Readable Lightness.** The palette uses TDP's `rampLightness` ramp
+  (`RAMP_LIGHTEST` / `RAMP_SPAN` / `RAMP_RISE`): up to the 20% default the
+  Lightness slider slides the whole ramp, as it always has; above it, step 50
+  stays put and the rest close in on it, so text keeps its distance from the
+  background — Dark's background rises to at most 0.45, Light's text falls to
+  at most about 0.31, and nothing runs together at the ends.
+- **A user's own Theme Colors win.** When a user sets their own colors in
+  Settings > General, Open WebUI writes `--app-bg` / `--app-fg` inline on
+  `<html>`; the theme's base scale now yields to them
+  (`:not([style*="--app-bg"])` — TDP's `ownColorsYield`). Accents and manual
+  overrides keep applying, palette on or off.
+- **Palette-off behavior change.** With the palette off, the converter emits no
+  base scale at all — TDP's behavior — so Open WebUI's own colors, a user's
+  Theme Colors included, apply. The previous converter emitted a default grey
+  ramp; accents and manual overrides still emit (accents grey with the palette
+  off, as TDP generates them).
+- **Step-name overrides set the base scale.** A manual override of
+  `--color-gray-900` now emits as `--app-base-900` (TDP's `baseStepName`),
+  setting the scale itself — the way TDP's own generator names them.
+- **OLED's true black flows through the whole scale.** The true-black overrides
+  land on the ramp before the scale is built, so `--app-bg` / `--app-base-900`
+  / `--app-base-1000` stay black. The OLED marker selector only exists on
+  0.13.4 (OLED retired in 0.13.5); the block stays for that version and never
+  matches elsewhere.
+- **Re-synced against TDP v1.28.0.** The palette port is re-synced to TDP's
+  shipping generator (`event-function/theme_designer_pro_event.py`, v1.28.0):
+  `getVariablesMap`, `baseScaleVars`, `rampLightness`, `rampStepColor`,
+  `accentVars`, `baseStepName`, `ownColorsYield` are verbatim ports, proven
+  output-identical to TDP's own functions on all four modes of the real export
+  fixture (parity + emission-structure + palette-off + preview-compatibility
+  battery). `--tdp-hue` / `--tdp-chroma` stay emitted — TDP v1.28.0 dropped
+  them, the Studio preview still reads them, and Skin-Smith keeps them for
+  theme CSS that reads them (inert).
+- **Preview: same shape, compatible content.** `previewFeed` still hands
+  `buildMockSrcdoc` the same object; with the palette off it fills the default
+  grey ramp with the mode's step overrides applied, as TDP's designer preview
+  does, so the mock UI keeps its colors. The gray re-point resolves inside the
+  preview's own `:root`.
+- Untouched: the gradient math (its re-sync is recorded for a later pass), the
+  preview engine, the page's element-ID contract, the admin gate, the
+  persistence layer, the exact success message, and the shared-asset registry
+  block — content-verified identical to TDP v1.28.0.
+
 ## v0.10.2 — 2026-12-14
 
 - **The floor follows Theme Designer Pro.** `required_open_webui_version` is

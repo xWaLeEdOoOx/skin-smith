@@ -5,9 +5,11 @@
 
 **A lightweight skin engine for Open WebUI.** Feed it any [Theme Designer Pro](https://github.com/silentoplayz/theme-designer-pro-presets) theme JSON, and Skin-Smith reproduces the Studio's full result as Open WebUI Custom CSS: the theme's palette, accents, manual overrides, its gradient in every mode, the structural layer that lets Open WebUI's panels show the theme through, and its custom CSS scoped to the mode it belongs to — applied cleanly for every user, persisted across restarts, from a single readable, self-contained function file. Keep your themes in the built-in library and switch between them anytime. **Pure CSS — no server, no frameworks, no runtime** — and **no theme baked into the file**: the themes come from TDP's JSON, a source many of us already know and love.
 
+> **v0.21.0 — the theme drives Open WebUI's base color scale.** The palette now sets the base scale (`--app-base-0` … `--app-base-1000`, seeded by `--app-bg` / `--app-fg`) that Open WebUI's own UI reads, so the theme's colors land directly on its panels — the Studio result, held. Lightness stays readable at every slider position, and a user's own Theme Colors (Settings > General) win over the palette. Same one small file — update the function, **Apply & Save**.
+
 > **v0.9.5 — your theme now feels the way the Studio preview feels.** Every mode — Dark, Light, OLED, Her — gets its own background. The gradient fills the page and Open WebUI's panels no longer hide it; the sidebar takes a matching tint, and your bubbles, highlights and accents all land in the theme's own colours. Your theme's custom CSS applies in the mode it belongs to, and all of it survives restarts. Same one small file, nothing new to install — update the function, **Apply & Save**.
 
-> **Beta (v0.8.4).** New in this line: a **Theme Manager** — save up to 12 themes in a library, pick and apply any of them, all **persisted across Open WebUI restarts**; a **security update** (every state endpoint is admin-gated server-side, with token-revocation checks); and a full **UI/UX overhaul** of the `/skin` page. The conversion engine is proven; please report issues.
+> **v0.8.4.** New in this line: a **Theme Manager** — save up to 12 themes in a library, pick and apply any of them, all **persisted across Open WebUI restarts**; a **security update** (every state endpoint is admin-gated server-side, with token-revocation checks); and a full **UI/UX overhaul** of the `/skin` page. The conversion engine is proven; please report issues.
 
 ## What it is
 
@@ -21,7 +23,7 @@
 
 From the TDP theme JSON, Skin-Smith emits, per mode (Dark / Light / OLED / Her), CSS scoped to Open WebUI's real mode classes — `.dark`, `.light`, `.her`, and the OLED inline true-black marker:
 
-- **Palette** — the mode's hue, chroma and lightness drive Open WebUI's whole gray scale (`--color-gray-50` … `--color-gray-950`). TDP's math, verbatim.
+- **Palette** — the mode's hue, chroma and lightness drive Open WebUI's whole base scale (`--app-base-0` … `--app-base-1000`, seeded by `--app-bg` / `--app-fg`) and the gray ramp (`--color-gray-50` … `--color-gray-950`) that reads it. TDP's math, verbatim. A user's own Theme Colors (Settings > General) win over the palette — the base scale yields to them; accents and manual overrides keep applying.
 - **Accent** — the mode's accent becomes `--tdp-accent` plus its two derived accents. Verbatim.
 - **Manual overrides** — the mode's `manualOverrides` block, verbatim.
 - **Custom CSS** — auto-scoped to the mode the way TDP scopes it: `:root` and `html` blocks are rewritten to the parent selector so they actually apply, `@keyframes` are hoisted out of the scoped block, and a theme with `autoScope: false` passes through raw.
