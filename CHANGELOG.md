@@ -3,6 +3,43 @@
 All notable changes to Skin-Smith, newest first. The version number lives in the
 function docstring of `skin-smith.py` (`version:`).
 
+## v0.22.0 — 2026-12-16
+
+- **The converter is re-synced to TDP v1.28.0's shipping generator.** The
+  gradient, structural and custom-CSS math is now a verbatim port of what TDP
+  itself ships, so a theme converts the way the Studio produces it. Skin-Smith's
+  selectors stay as they are: Open WebUI marks the theme with classes on
+  `<html>` and never sets `data-theme`, so the field-verified `.dark` / `.light`
+  / `.her` + OLED-marker selectors remain — TDP's `data-theme` and system-mode
+  output never match in Open WebUI, so it is deliberately not adopted. (Surfaces
+  stays a separate feature, 5.4.)
+- **Gradient strength is a color-mix now.** TDP retired the old grey-mix: each
+  stop fades toward what lies behind it — the page's own background the mode
+  paints `<body>` with — by `color-mix(in oklab, …)`, so 100% strength leaves the
+  color as picked and lower strengths melt into the page. The chat-overlay and
+  sidebar tints fade with it.
+- **The gradient animates the way TDP's does.** Animation moves the gradient
+  around the layout you set — direction swings 20°, centers drift 6% — through
+  custom properties registered with `@property`, so it never pans past the page;
+  a browser without `@property` shows the gradient still.
+- **The structural layer is updated for Open WebUI 0.14.0's DOM.** The
+  transparency clear now knows the `bg-base-*` utilities, the full-screen
+  Settings page, the rounded controls and message input (which keep their fill),
+  the file-code editor, and the Settings visibility guard; the sidebar base is
+  `#sidebar:not(.h-full)`, the settings-tab container takes the sidebar's base,
+  and the body and sidebar bases read `--color-base-*` (the base scale), as
+  TDP's mode table does.
+- **Manual overrides are parsed the way TDP parses them.** Comments, strings,
+  braces and unclosed parentheses are handled, several declarations on one line
+  split on top-level `;`, a duplicate `!important` is stripped, and only a bare
+  custom-property name is accepted — so a malformed or hostile override cannot
+  smuggle anything into the CSS.
+- **Custom CSS rewriting is token-aware.** `:root` / `html` inside comments,
+  strings and `url()` tokens are left untouched (TDP's `rewriteSelectors`), and
+  the default gradient strength is TDP's 100.
+- **One deliberate divergence:** the structural clear no longer empties
+  `.message-content` — TDP v1.28.0 doesn't, so Skin-Smith matches it.
+
 ## v0.21.0 — 2026-12-16
 
 - **The base is held.** Open WebUI's newer builds color their UI from a base

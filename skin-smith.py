@@ -3,7 +3,7 @@ title: Skin-Smith
 author: Waleed Kh. Tolbah (AKA xWaLeEdOoOx)
 description: a lightweight Open WebUI plugin that extracts TDP theme CSS and loads it as custom CSS.
 required_open_webui_version: 0.13.4
-version: 0.21.0
+version: 0.22.0
 """
 
 # Portions of this file (the converter math, preview engine, and shared
@@ -234,12 +234,11 @@ CONVERTER_SRC = r"""/* =========================================================
 
    Palette math (themeVars, getVariablesMap, baseScaleVars,
    rampLightness, rampStepColor, accentColor, STEPS,
-   LIGHTNESS_MAP, ACCENTS) and the custom-CSS / structural
-   ports are VERBATIM from silentoplayz/
-   theme-designer-pro-presets (shipping generator,
+   LIGHTNESS_MAP, ACCENTS), the gradient math (gradientLayers,
+   gradientStrengthColor, buildGradientCss), the structural layer
+   (getBgRules) and the custom-CSS ports are VERBATIM from
+   silentoplayz/theme-designer-pro-presets (shipping generator,
    event-function/theme_designer_pro_event.py v1.28.0).
-   The gradient math (gradientLayers, adjustHexIntensity)
-   keeps its older port; it re-syncs in a later pass.
    Do not alter their math.
    ============================================================ */
 
@@ -372,18 +371,80 @@ CONVERTER_SRC = r"""/* =========================================================
     return out;
   }
 
+  // TDP's _overrideDecls (theme_designer_pro_event.py L11582): the robust
+  // manual-override line parser. Comments and strings are handled, a brace or
+  // an unclosed (/[ breaks the line out, several declarations split on top-level
+  // ';', a duplicate !important is stripped, and the property name must be a
+  // bare custom-property identifier so nothing but a name reaches the CSS.
+  function _overrideDecls(line) {
+    let trimmed = String(line == null ? '' : line).trim();
+    if (!trimmed || trimmed.startsWith('/*') || trimmed.startsWith('//') || trimmed.startsWith('*')) return [];
+    if (!trimmed.startsWith('--')) return [];
+    // Comments out, strings left as written ("/*" inside quotes is text)
+    let clean = '', q = '';
+    for (let i = 0; i < trimmed.length; i++) {
+      const ch = trimmed[i];
+      if (q) {
+        clean += ch;
+        if (ch === '\\' && i + 1 < trimmed.length) clean += trimmed[++i];
+        else if (ch === q) q = '';
+        continue;
+      }
+      if (ch === '"' || ch === "'") { q = ch; clean += ch; continue; }
+      if (ch === '/' && trimmed[i + 1] === '*') {
+        const end = trimmed.indexOf('*/', i + 2);
+        if (end === -1) return [];
+        clean += ' ';
+        i = end + 1;
+        continue;
+      }
+      if (ch === '*' && trimmed[i + 1] === '/') return [];
+      clean += ch;
+    }
+    trimmed = clean.trim();
+    // Block CSS scope breakout: reject lines containing braces, and lines with
+    // an unclosed ( or [, which swallow every rule after them (a value split
+    // over two lines leaves one on the first)
+    if (/[{}]/.test(trimmed)) return [];
+    if (!parensBalanced(trimmed) ||
+        !parensBalanced(trimmed.replace(/[()]/g, '').replace(/\[/g, '(').replace(/\]/g, ')'))) return [];
+    const parts = [];
+    let depth = 0, quote = '', start = 0;
+    for (let i = 0; i < trimmed.length; i++) {
+      const ch = trimmed[i];
+      if (quote) { if (ch === '\\') i++; else if (ch === quote) quote = ''; continue; }
+      if (ch === '"' || ch === "'") quote = ch;
+      else if (ch === '(' || ch === '[') depth++;
+      else if (ch === ')' || ch === ']') depth--;
+      else if (ch === ';' && depth === 0) { parts.push(trimmed.slice(start, i)); start = i + 1; }
+    }
+    if (quote) return [];
+    parts.push(trimmed.slice(start));
+    const out = [];
+    parts.forEach((p) => {
+      p = p.trim();
+      if (!p.startsWith('--')) return;
+      const c = p.indexOf(':');
+      if (c < 3) return;
+      const name = p.slice(0, c).trim();
+      // A value already marked !important would get it twice, which makes the
+      // declaration invalid
+      const value = p.slice(c + 1).trim().replace(/\s*!\s*important\s*$/i, '');
+      // A custom property name is an identifier: no quotes, comments or
+      // punctuation that could carry a marker into the CSS
+      if (/^--[\w\-\u0080-\uFFFF]+$/.test(name) && value) out.push({ name, value });
+    });
+    return out;
+  }
+
   // Manual overrides win over the generated palette (B6: user text is already
-  // neutralized in readMode). TDP names a step override the base scale's way,
-  // so an override sets the scale itself.
+  // neutralized in readMode). TDP's parser reads each line; TDP names a step
+  // override the base scale's way, so an override sets the scale itself.
   function manualOverrideVars(mode) {
     const out = {};
     if (!mode || mode.manualOverridesEnabled === false || typeof mode.manualOverrides !== 'string') return out;
     mode.manualOverrides.split('\n').forEach((line) => {
-      const t = line.trim();
-      if (t.startsWith('--') && t.includes(':') && !/[{}]/.test(t)) {
-        const idx = t.indexOf(':');
-        out[baseStepName(t.slice(0, idx).trim())] = t.slice(idx + 1).replace(/;\s*$/, '').trim();
-      }
+      _overrideDecls(line).forEach((d) => { out[baseStepName(d.name)] = d.value; });
     });
     return out;
   }
@@ -393,18 +454,6 @@ CONVERTER_SRC = r"""/* =========================================================
   // --color-gray-*, which resolve through the --app-base-* re-point.
   function themeVars(mode, modeKey) {
     return Object.assign(paletteVars(mode, modeKey), accentVars(mode, modeKey), manualOverrideVars(mode));
-  }
-
-  function adjustHexIntensity(hex, intensity) {
-    hex = String(hex || '').replace('#', '');
-    if (hex.length === 3) hex = hex.split('').map((ch) => ch + ch).join('');
-    if (!/^[0-9a-fA-F]{6}$/.test(hex)) return '#' + (hex || '000000');
-    const factor = intensity / 100;
-    const rgb = [0, 2, 4].map((i) => {
-      const v = parseInt(hex.slice(i, i + 2), 16);
-      return Math.max(0, Math.min(255, Math.round(128 + (v - 128) * factor)));
-    });
-    return '#' + rgb.map((v) => v.toString(16).padStart(2, '0')).join('');
   }
 
   function firstOf() {
@@ -436,7 +485,7 @@ CONVERTER_SRC = r"""/* =========================================================
   // TDP's DEFAULT_MODE_DATA, restricted to the fields Skin-Smith consumes
   const _MODE_DEFAULTS = {
     h: 250, c: 0, l: 20, gradientType: 'linear', gradientAngle: 135,
-    gradientIntensity: 85, gradientRadialPosX: 50, gradientRadialPosY: 50,
+    gradientIntensity: 100, gradientRadialPosX: 50, gradientRadialPosY: 50,
     gradientRadialShape: 'ellipse', gradientRadialSize: 'farthest-corner',
     gradientAnimationSpeed: 8, gradientMeshBgColor: '#0a0a12'
   };
@@ -505,19 +554,74 @@ CONVERTER_SRC = r"""/* =========================================================
     radialPosY: 'gradientRadialPosY', meshBgColor: 'gradientMeshBgColor'
   };
 
-  // Accepts a full gradient preset object (raw file) or a theme mode's gradient* fields
-  function gradientLayers(g) {
+  // ---- Gradient math (TDP v1.28.0 generator, ported verbatim) ----
+  // Strength (saved as gradientIntensity) fades a gradient color toward what
+  // lies behind it — the page's own background the mode paints <body> with —
+  // by color-mix, so 100% leaves the color as picked and lower strengths melt
+  // into the page. Animation moves the gradient around the layout you set,
+  // never past the page: direction swings 20deg each way, centers drift 6%,
+  // through custom properties registered with @property so they can animate;
+  // a browser without @property shows the gradient still.
+  const GRADIENT_DRIFT = { turn: 20, shift: 6 };
+
+  function gradientBackdrop(dark) {
+    return dark ? 'var(--color-base-900, var(--color-gray-900, #171717))' : 'var(--color-base-0, #ffffff)';
+  }
+
+  function gradientStrengthColor(color, strength, behind) {
+    const tok = cssTok(color, '#000000');
+    const pct = Math.max(0, Math.min(100, cssNum(strength, 100)));
+    if (pct >= 100) return tok;
+    return `color-mix(in oklab, ${tok} ${pct}%, ${behind})`;
+  }
+
+  function gradientAt(value, offset) {
+    return offset ? `calc(${value}%${offset})` : `${value}%`;
+  }
+
+  function gradientDrift(animated) {
+    if (!animated) return { turn: '', x: () => '', y: () => '' };
+    return {
+      turn: ' + var(--owui-gradient-turn, 0deg)',
+      // Neighbouring mesh points drift in opposite directions
+      x: (i = 0) => ` ${i % 2 ? '-' : '+'} var(--owui-gradient-dx, 0%)`,
+      y: (i = 0) => ` ${(i >> 1) % 2 ? '-' : '+'} var(--owui-gradient-dy, 0%)`
+    };
+  }
+
+  function gradientSpeed(mode) {
+    const [lo, hi] = _MODE_NUM_BOUNDS.gradientAnimationSpeed;
+    return num(mode.gradientAnimationSpeed, lo, hi, _MODE_DEFAULTS.gradientAnimationSpeed);
+  }
+
+  function gradientAnimationCss(mode) {
+    if (!mode.gradientAnimation) return { animCss: '', keyframesCss: '' };
+    const { turn, shift } = GRADIENT_DRIFT;
+    const prop = (name, syntax, initial) => `@property ${name} { syntax: '${syntax}'; inherits: false; initial-value: ${initial}; }\n`;
+    return {
+      animCss: `  animation: owui-gradient-shift ${gradientSpeed(mode)}s ease-in-out infinite !important;`,
+      keyframesCss: `\n${prop('--owui-gradient-turn', '<angle>', '0deg')}${prop('--owui-gradient-dx', '<percentage>', '0%')}${prop('--owui-gradient-dy', '<percentage>', '0%')}@keyframes owui-gradient-shift {\n  0%, 100% { --owui-gradient-turn: -${turn}deg; --owui-gradient-dx: -${shift}%; --owui-gradient-dy: ${shift}%; }\n  50% { --owui-gradient-turn: ${turn}deg; --owui-gradient-dx: ${shift}%; --owui-gradient-dy: -${shift}%; }\n}\n`
+    };
+  }
+
+  // Accepts a full gradient preset object (raw file) or a theme mode's gradient*
+  // fields; `dark` picks the backdrop the stops fade toward. Returns the body
+  // background layers, or null when there is not enough data to draw one.
+  function gradientLayers(g, dark) {
     const type = g.type || g.gradientType || 'linear';
-    const intensity = firstOf(g.intensity, g.gradientIntensity, 85);
+    const strength = firstOf(g.intensity, g.gradientIntensity, _MODE_DEFAULTS.gradientIntensity);
     const animated = !!(g.animation || g.gradientAnimation || g.animated);
-    const speed = firstOf(g.speed, g.gradientAnimationSpeed, 8);
+    const speed = num(firstOf(g.speed, g.gradientAnimationSpeed), _MODE_NUM_BOUNDS.gradientAnimationSpeed[0], _MODE_NUM_BOUNDS.gradientAnimationSpeed[1], _MODE_DEFAULTS.gradientAnimationSpeed);
+    const behind = gradientBackdrop(dark);
 
     if (type === 'mesh') {
       const points = g.meshPoints || g.gradientMeshPoints || [];
       if (points.length < 2) return null;
-      const bg = g.meshBgColor || g.gradientMeshBgColor || '#0a0a12';
+      // A mesh's points fade toward its own base color
+      const bg = cssTok(g.meshBgColor || g.gradientMeshBgColor, _MODE_DEFAULTS.gradientMeshBgColor);
+      const drift = gradientDrift(animated);
       const layers = points
-        .map((p) => `radial-gradient(at ${p.x}% ${p.y}%, ${adjustHexIntensity(p.color, intensity)} 0%, transparent ${p.spread}%)`)
+        .map((p, i) => `radial-gradient(at ${gradientAt(cssNum(p.x, 50), drift.x(i))} ${gradientAt(cssNum(p.y, 50), drift.y(i))}, ${gradientStrengthColor(p.color, strength, bg)} 0%, transparent ${cssNum(p.spread, 50)}%)`)
         .join(', ');
       return { background: bg, backgroundImage: layers, animated, speed };
     }
@@ -526,25 +630,23 @@ CONVERTER_SRC = r"""/* =========================================================
     if (stops.length < 2) return null;
     const stopsStr = [...stops]
       .sort((a, b) => (a.position || 0) - (b.position || 0))
-      .map((s) => `${adjustHexIntensity(s.color, intensity)} ${s.position || 0}%`)
+      .map((s) => `${gradientStrengthColor(s.color, strength, behind)} ${cssNum(s.position, 0)}%`)
       .join(', ');
 
+    const angle = cssNum(firstOf(g.angle, g.gradientAngle), _MODE_DEFAULTS.gradientAngle);
+    const drift = gradientDrift(animated);
+    const direction = drift.turn ? `calc(${angle}deg${drift.turn})` : `${angle}deg`;
     let fn;
     if (type === 'radial') {
-      const shape = firstOf(g.radialShape, g.gradientRadialShape, 'ellipse');
-      const size = firstOf(g.radialSize, g.gradientRadialSize, 'farthest-corner');
-      const x = firstOf(g.radialPosX, g.gradientRadialPosX, 50);
-      const y = firstOf(g.radialPosY, g.gradientRadialPosY, 50);
-      fn = `radial-gradient(${shape} ${size} at ${x}% ${y}%, ${stopsStr})`;
+      const shape = cssTok(firstOf(g.radialShape, g.gradientRadialShape), _MODE_DEFAULTS.gradientRadialShape);
+      const size = cssTok(firstOf(g.radialSize, g.gradientRadialSize), _MODE_DEFAULTS.gradientRadialSize);
+      const x = cssNum(firstOf(g.radialPosX, g.gradientRadialPosX), _MODE_DEFAULTS.gradientRadialPosX);
+      const y = cssNum(firstOf(g.radialPosY, g.gradientRadialPosY), _MODE_DEFAULTS.gradientRadialPosY);
+      fn = `radial-gradient(${shape} ${size} at ${gradientAt(x, drift.x())} ${gradientAt(y, drift.y())}, ${stopsStr})`;
     } else if (type === 'conic') {
-      // TDP's own generator emits a real conic-gradient (buildGradientCss
-      // honours the conic enum with conic-gradient(from Xdeg, stops)), so the
-      // served CSS matches what TDP serves. Same stops, same intensity math.
-      const angle = firstOf(g.angle, g.gradientAngle, 135);
-      fn = `conic-gradient(from ${angle}deg, ${stopsStr})`;
+      fn = `conic-gradient(from ${direction}, ${stopsStr})`;
     } else {
-      const angle = firstOf(g.angle, g.gradientAngle, 135);
-      fn = `linear-gradient(${angle}deg, ${stopsStr})`;
+      fn = `linear-gradient(${direction}, ${stopsStr})`;
     }
     return { background: null, backgroundImage: fn, animated, speed };
   }
@@ -650,13 +752,15 @@ CONVERTER_SRC = r"""/* =========================================================
   // TDP's structural transparency layer, ported from getBgRules
   // (theme_designer_pro_event.py L12954). A mode with a gradient must have
   // Open WebUI's opaque panels cleared, or the scoped gradient stays hidden
-  // behind them. TDP's designer/auth selectors (#theme-designer-container,
-  // #auth-container, #auth-page, #auth-login-card, #owui-theme-bg-color) are
-  // dropped: Skin-Smith has no designer page and no canvas runtime, so they
-  // would be inert noise.
-  const BG_EX = ':not(button):not(a):not(input):not(select):not(label):not(span):not(.chat-user *)';
-  const BG_WHERE = ['[class^="bg-gray-"]', '[class*=" bg-gray-"]', '[class^="dark:bg-gray-"]', '[class*=" dark:bg-gray-"]']
-    .map((s) => s + BG_EX).join(', ');
+  // behind them. TDP's designer/auth selectors and canvas rules are dropped:
+  // Skin-Smith has no designer page and no canvas runtime, so they would be
+  // inert noise. The 0.14.0 additions are kept: the bg-base-* utilities, the
+  // full-screen Settings page, the rounded controls and message input, the
+  // file-code editor, and the Settings visibility guard.
+  const GREY_UTILS = ['bg-gray-', 'dark:bg-gray-', 'bg-base-', 'dark:bg-base-'];
+  const SETTINGS_PAGE = '.modal:has(> div > #settings-tabs-container)';
+  const withUtilClass = (elements, ex, utils) => utils.flatMap((u) => elements.flatMap((el) =>
+    [`${el}[class^="${u}"]${ex}`, `${el}[class*=" ${u}"]${ex}`])).join(', ');
 
   function hasGradient(mode) {
     return !!(mode.gradientEnabled && (
@@ -687,9 +791,10 @@ CONVERTER_SRC = r"""/* =========================================================
   }
 
   // TDP's hexToRgba: non-hex colours have no channels to read (rgba(NaN,...) is
-  // dropped by the browser), so they mix through color-mix instead.
+  // dropped by the browser), so they mix through color-mix instead. The colour
+  // is sanitized with cssTok, as TDP does.
   function hexToRgba(hex, alpha) {
-    const tok = String(hex || '#000000');
+    const tok = cssTok(hex, '#000000');
     const h = tok.replace('#', '');
     const m = h.length === 3 ? h.split('').map((c) => c + c).join('') : h;
     if (!/^[0-9a-fA-F]{6}$/.test(m)) return `color-mix(in srgb, ${tok} ${Math.round(alpha * 100)}%, transparent)`;
@@ -697,72 +802,139 @@ CONVERTER_SRC = r"""/* =========================================================
     return `rgba(${r}, ${g}, ${b}, ${alpha})`;
   }
 
-  // The gradient's base colour: the mesh background for mesh, the darkest stop
-  // otherwise (TDP passes exactly this to buildGradientStructuralCss).
-  function gradientBase(mode) {
-    if (mode.gradientType === 'mesh') return mode.gradientMeshBgColor || '#0a0a12';
-    return darkestStop(mode.gradientStops || []);
+  // The page background each mode paints <body> and the sidebar with (TDP's
+  // mode table bgBody/bgSidebar). --color-base-* reads the base scale the
+  // palette sets, falling back to the grey ramp when it is not there.
+  function bgPair(modeKey) {
+    const light = modeKey === 'light' || modeKey === 'her';
+    return light ? ['--color-base-0', '--color-base-50'] : ['--color-base-900', '--color-base-950'];
   }
 
   // TDP emits the body + sidebar base for EVERY mode (getBgRules' else branch),
-  // and the full transparency clear only for modes with a gradient. Sidebar
-  // comes last, as in TDP.
-  function structuralBlock(mode, selector) {
-    const lightSide = selector === '.light' || selector === '.her';
-    const bgBody = lightSide ? '--color-gray-50' : '--color-gray-900';
-    const bgSidebar = lightSide ? '--color-gray-50' : '--color-gray-950';
-    const lines = [`${selector} body { background-color: var(${bgBody}) !important; }`];
-    if (hasGradient(mode)) {
-      lines.push(
-        `${selector} .app { background-color: transparent !important; background-image: none !important; position: relative; }`,
-        `${selector} .app > div, ${selector} main { background-color: transparent !important; background-image: none !important; }`,
-        `${selector} .app :where(${BG_WHERE}) { background-color: transparent !important; background-image: none !important; }`,
-        `${selector} .app :where(.message-content) { background-color: transparent !important; }`,
-        `${selector} .app :where(nav, .sticky:not([class*="bg-black"]), [class*="bg-gradient"], [class*="bg-linear-to"]) { background-color: transparent !important; background-image: none !important; }`,
-      );
+  // and the full transparency clear only for modes with a gradient. The
+  // sidebar and settings-tab bases come last, as in TDP.
+  function getBgRules(mode, selector, bgBody, bgSidebar) {
+    // Your own message bubble stays: cleared, its text floats on the canvas.
+    // Rounded controls (the message input, pill buttons) and everything inside
+    // the message input keep their fill too: they hide almost none of the
+    // canvas, so clearing them only changed their look.
+    const gEx = ':not(button):not(a):not(input):not(select):not(label):not(span):not(.chat-user *)' +
+      ':not([class*="rounded"]):not(#message-input-container *)';
+    const gWhere = withUtilClass([''], gEx, GREY_UTILS);
+    if (!hasGradient(mode)) {
+      return `${selector} body { background-color: var(${bgBody}) !important; }\n${selector} #sidebar:not(.h-full) { background-color: var(${bgSidebar}) !important; }`;
     }
-    lines.push(`${selector} #sidebar { background-color: var(${bgSidebar}) !important; }`);
-    return lines.join('\n');
+    return [
+      `${selector} body { background-color: var(${bgBody}) !important; }`,
+      `${selector} .app { background-color: transparent !important; background-image: none !important; position: relative; }`,
+      `${selector} .app > div, ${selector} main { background-color: transparent !important; background-image: none !important; }`,
+      `${selector} .app :where(${gWhere}) { background-color: transparent !important; background-image: none !important; }`,
+      `${selector} .app :where(nav, .sticky:not([class*="bg-black"]), [class*="bg-gradient"]:not(.sidebar-bg-gradient-to-t):not(.sidebar-bg-gradient-to-b), [class*="bg-linear-to"]:not(.bg-cover + div):not(.sidebar-bg-gradient-to-t):not(.sidebar-bg-gradient-to-b):not(#navbar-bg-gradient-to-b)) { background-color: transparent !important; background-image: none !important; }`,
+      `${selector} .app .file-code-editor { --editor-bg: transparent !important; }`,
+      `${selector} body:has(#settings-tabs-container) .app > * { visibility: hidden !important; opacity: 0 !important; }`,
+      `${selector} ${SETTINGS_PAGE}, ${selector} ${SETTINGS_PAGE} > div { background-color: transparent !important; background-image: none !important; }`,
+      `${selector} ${SETTINGS_PAGE} :where(${gWhere}) { background-color: transparent !important; background-image: none !important; }`,
+      `${selector} #settings-tabs-container { background-color: var(${bgSidebar}) !important; }`,
+      `${selector} #sidebar:not(.h-full) { background-color: var(${bgSidebar}) !important; }`,
+    ].join('\n');
   }
 
-  // Gradient block, mirroring buildMockSrcdoc's gradient section, scoped to the
-  // mode's real selector. Open WebUI puts the mode class on <html>, so the
-  // gradient rides `.dark body` / `.light body` / `.her body`, and OLED rides the
-  // inline true-black marker — never `.dark` (the same anti-leak rule as the
-  // OLED vars block). Keyframes are NOT emitted here: one shared set is emitted
-  // after all mode blocks.
-  const GRADIENT_KEYFRAMES = '@keyframes tdp-gradient-shift { 0% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } 100% { background-position: 0% 50%; } }';
+  // TDP's gradient structural block, ported from buildGradientStructuralCss
+  // (theme_designer_pro_event.py L12769): the body background + attachment +
+  // animation, the body::before removal, the chat-overlay tint, the sidebar /
+  // settings-tab fill + blur, their gradient stops, and the navbar fade. Below
+  // 100% Strength the tints fade with the gradient; the mix is longer than
+  // cssTok allows, so it is built from sanitized parts. The OWUI_ markers TDP
+  // wraps this in belong to its bootloader; Skin-Smith does not emit them.
+  function buildGradientStructuralCss({ selector, baseColor, strength, behind, animCss, keyframesCss, comment, bodyBg }) {
+    const faded = behind && cssNum(strength, 100) < 100;
+    const tint = (alpha) => faded
+      ? `color-mix(in srgb, ${gradientStrengthColor(baseColor, strength, behind)} ${Math.round(alpha * 100)}%, transparent)`
+      : hexToRgba(baseColor, alpha);
+    const sidebarRgba = tint(0.75);
+    const overlayFrom = tint(0.7);
+    const overlayTo = tint(0.35);
+    return `/* ${comment} */\n${selector} body {\n${bodyBg}\n  background-attachment: fixed !important;\n${animCss}\n}\n${selector} body::before { content: none !important; display: none !important; }\n${selector} #chat-container .bg-linear-to-t:not(.bg-cover + div) {\n  background-image: linear-gradient(to top, ${overlayFrom}, ${overlayTo}) !important;\n}\n${selector} #sidebar:not(.h-full), ${selector} #settings-tabs-container {\n  background-color: ${sidebarRgba} !important;\n  backdrop-filter: blur(12px) !important;\n}\n${selector} :is(#sidebar, #settings-tabs-container) :is(.sidebar-bg-gradient-to-t, .sidebar-bg-gradient-to-b) {\n  --tw-gradient-from: ${sidebarRgba} !important;\n}\n${selector} #navbar-bg-gradient-to-b {\n  --tw-gradient-from: ${tint(0.9)} !important;\n  --tw-gradient-via: ${tint(0.5)} !important;\n}\n${keyframesCss}`;
+  }
 
-  function gradientBlock(g, selector) {
-    const layers = gradientLayers(g);
-    if (!layers) return null;
-    const bg = layers.background ? `background-color: ${layers.background} !important;` : '';
-    const anim = layers.animated
-      ? `background-size: 300% 300% !important; animation: tdp-gradient-shift ${layers.speed}s ease infinite;`
-      : '';
-    // TDP's gradient section also removes Open WebUI's own body::before, tints
-    // the chat overlay with the base colour, and tints the sidebar with it.
-    const base = gradientBase(g);
-    const extras = [
-      `${selector} body::before { content: none !important; display: none !important; }`,
-      `${selector} #chat-container .bg-linear-to-t { background-image: linear-gradient(to top, ${hexToRgba(base, 0.7)}, ${hexToRgba(base, 0.35)}) !important; }`,
-      `${selector} #sidebar { background-color: ${hexToRgba(base, 0.75)} !important; backdrop-filter: blur(12px) !important; }`,
-    ].join('\n');
-    return {
-      css: `${selector} body { ${bg} background-image: ${layers.backgroundImage} !important; background-attachment: fixed !important; ${anim} }\n${extras}`,
-      animated: layers.animated,
-    };
+  // TDP's gradient block, ported from buildGradientCss (L12783). Strength (the
+  // saved gradientIntensity) fades each stop toward what lies behind it; the
+  // darkest stop (or the mesh background) tints the chat overlay and sidebar.
+  function buildGradientCss(mode, selector, dark) {
+    if (!mode.gradientEnabled) return '';
+    const def = _MODE_DEFAULTS;
+    const gType = mode.gradientType || def.gradientType;
+    const strength = cssNum(mode.gradientIntensity, def.gradientIntensity);
+
+    if (gType === 'mesh') {
+      const points = mode.gradientMeshPoints || [];
+      if (points.length < 2) return '';
+      const bgColor = cssTok(mode.gradientMeshBgColor, def.gradientMeshBgColor);
+      const drift = gradientDrift(!!mode.gradientAnimation);
+      const meshLayers = points.map((p, i) => {
+        const c = gradientStrengthColor(p.color, strength, bgColor);
+        return `radial-gradient(at ${gradientAt(cssNum(p.x, 50), drift.x(i))} ${gradientAt(cssNum(p.y, 50), drift.y(i))}, ${c} 0%, transparent ${cssNum(p.spread, 50)}%)`;
+      }).join(', ');
+      return buildGradientStructuralCss({
+        selector, baseColor: bgColor, ...gradientAnimationCss(mode),
+        comment: 'Mesh Gradient Background',
+        bodyBg: `  background-color: ${bgColor} !important;\n  background-image: ${meshLayers} !important;`
+      });
+    }
+
+    if (!mode.gradientStops || mode.gradientStops.length < 2) return '';
+    const sortedStops = [...mode.gradientStops].sort((a, b) => (a.position || 0) - (b.position || 0));
+    const behind = gradientBackdrop(dark);
+    const stopsStr = sortedStops.map((s) => `${gradientStrengthColor(s.color, strength, behind)} ${cssNum(s.position, 0)}%`).join(', ');
+
+    let gradientFunc;
+    const angle = cssNum(mode.gradientAngle, def.gradientAngle);
+    const drift = gradientDrift(!!mode.gradientAnimation);
+    const direction = drift.turn ? `calc(${angle}deg${drift.turn})` : `${angle}deg`;
+    if (gType === 'radial') {
+      const rShape = cssTok(mode.gradientRadialShape, def.gradientRadialShape);
+      const rSize = cssTok(mode.gradientRadialSize, def.gradientRadialSize);
+      const rPosX = cssNum(mode.gradientRadialPosX, def.gradientRadialPosX);
+      const rPosY = cssNum(mode.gradientRadialPosY, def.gradientRadialPosY);
+      gradientFunc = `radial-gradient(${rShape} ${rSize} at ${gradientAt(rPosX, drift.x())} ${gradientAt(rPosY, drift.y())}, ${stopsStr})`;
+    } else if (gType === 'conic') {
+      gradientFunc = `conic-gradient(from ${direction}, ${stopsStr})`;
+    } else {
+      gradientFunc = `linear-gradient(${direction}, ${stopsStr})`;
+    }
+
+    return buildGradientStructuralCss({
+      selector, baseColor: darkestStop(sortedStops), strength, behind, ...gradientAnimationCss(mode),
+      comment: 'System Gradient Background',
+      bodyBg: `  background-image: ${gradientFunc} !important;`
+    });
+  }
+
+  // What CSS rewrites must leave alone: escapes, comments, strings and url
+  // tokens, where :root or html is text, not a selector (TDP's
+  // CSS_OPAQUE_TOKEN, L12625).
+  const CSS_OPAQUE_TOKEN = /\\[\s\S]|\/\*[\s\S]*?(?:\*\/|$)|"(?:[^"\\\n]|\\[\s\S])*(?:"|(?=\n)|$)|'(?:[^'\\\n]|\\[\s\S])*(?:'|(?=\n)|$)|\burl\((?![ \t\n]*["'])[^)]*\)?/gi;
+
+  // css with rewrite() applied only outside those tokens (TDP's rewriteSelectors)
+  function rewriteSelectors(css, rewrite) {
+    const kept = [];
+    // A U+0001 of the CSS's own becomes a space, not nothing: dropped, it
+    // joined u\u0001rl( into url(
+    const masked = css.replace(/\u0001/g, ' ').replace(CSS_OPAQUE_TOKEN, (t) => '\u0001' + (kept.push(t) - 1) + '\u0001');
+    return rewrite(masked).replace(/\u0001(\d+)\u0001/g, (m, i) => kept[i]);
   }
 
   // @keyframes hoisting, ported from TDP's extractKeyframes
   // (theme_designer_pro_event.py L12653). A @keyframes block nested inside a
-  // scoped rule is not CSS, so it moves out of the block. Comments and strings
-  // are blanked to spaces first (same length, indices line up): a brace or
-  // @keyframes inside a comment is not CSS. An unbalanced block stays put.
+  // scoped rule is not CSS, so it moves out of the block. Comments, strings,
+  // escapes and url tokens are blanked to spaces first (same length, indices
+  // line up): a brace or @keyframes inside one is not CSS. A space is left
+  // where the block was, so the text around it cannot join into a new token.
+  // An unbalanced block stays put.
   function extractKeyframes(css) {
     let keyframes = '';
     let cleaned = css;
-    let shadow = css.replace(/\/\*[\s\S]*?(?:\*\/|$)|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'/g, (m) => ' '.repeat(m.length));
+    let shadow = css.replace(CSS_OPAQUE_TOKEN, (m) => ' '.repeat(m.length));
     let from = 0;
     let start = shadow.indexOf('@keyframes', from);
     while (start !== -1) {
@@ -775,8 +947,8 @@ CONVERTER_SRC = r"""/* =========================================================
       }
       if (end === -1) break;
       keyframes += cleaned.substring(start, end) + '\n';
-      cleaned = cleaned.substring(0, start) + cleaned.substring(end);
-      shadow = shadow.substring(0, start) + shadow.substring(end);
+      cleaned = cleaned.substring(0, start) + ' ' + cleaned.substring(end);
+      shadow = shadow.substring(0, start) + ' ' + shadow.substring(end);
       from = start;
       start = shadow.indexOf('@keyframes', from);
     }
@@ -787,16 +959,18 @@ CONVERTER_SRC = r"""/* =========================================================
   // (theme_designer_pro_event.py L12636). A nested :root / html inside a
   // scoped block compiles to ".dark :root" / ".dark html", which never matches,
   // so TDP turns them into & (the parent selector) and hoists @keyframes out.
-  // autoScope false = raw pass-through, :root rewritten to :is(selector).
+  // rewriteSelectors keeps :root / html inside comments, strings and url()
+  // tokens untouched. autoScope false = raw pass-through, :root to :is(selector).
   function customBlock(mode, k, selector) {
     if (!mode.customCssEnabled || typeof mode.customCSS !== 'string' || !mode.customCSS.trim()) return '';
     const cssText = mode.customCSS.trim();
     const header = `/* Custom CSS (${k}) */`;
     if (mode.autoScope === false) {
-      return `${header}\n${cssText.replace(/:root/gi, ':is(' + selector + ')')}`;
+      return `${header}\n${rewriteSelectors(cssText, (c) => c.replace(/:root/gi, ':is(' + selector + ')'))}`;
     }
     const kf = extractKeyframes(cssText);
-    const scoped = kf.cleanedCss.replace(/:root/gi, '&').replace(/(^|[\s,{};(])html(?=[\s.,:\[#{>+~)]|$)/gi, '$1&');
+    const scoped = rewriteSelectors(kf.cleanedCss, (c) => c.replace(/:root/gi, '&')
+      .replace(/(^|[\s,{};(])html(?=[\s.,:\[#{>+~)]|$)/gim, '$1&'));
     return `${header}\n${selector} {\n${scoped}\n}\n${kf.keyframes}`;
   }
 
@@ -839,34 +1013,29 @@ CONVERTER_SRC = r"""/* =========================================================
     // (vars + structural + gradient + custom).
     const structural = [];
     MODES.forEach((k) => {
-      structural.push(structuralBlock(readMode(theme, k), SELECTORS[k]));
+      const [bgBody, bgSidebar] = bgPair(k);
+      structural.push(getBgRules(readMode(theme, k), SELECTORS[k], bgBody, bgSidebar));
     });
     parts.push('');
     parts.push('/* Structural layer */');
     parts.push(structural.join('\n'));
 
     // Gradient: every enabled mode gets its OWN gradient, scoped to Open WebUI's
-    // real classes — exactly what the preview shows per mode (studio.js
-    // previewOpts() calls gradientLayers(mode) for each mode; the designer applies
-    // the active mode's). Emit in dark -> light -> oled -> her order so
-    // `.her body` wins when <html> carries .her plus .light (the
-    // her-after-settings quirk), and OLED rides the style-attribute selector.
-    // One shared @keyframes, emitted once. No bare body rule: pages with no mode
-    // class keep Open WebUI's own background.
+    // real classes — exactly what the preview shows per mode. Emit in dark ->
+    // light -> oled -> her order so `.her body` wins when <html> carries .her
+    // plus .light (the her-after-settings quirk), and OLED rides the
+    // style-attribute selector. Each block carries its own animation CSS
+    // (@property + @keyframes, emitted per mode as TDP does). No bare body
+    // rule: pages with no mode class keep Open WebUI's own background.
     const grads = [];
-    let animated = false;
     MODES.forEach((k) => {
-      const block = gradientBlock(readMode(theme, k), SELECTORS[k]);
-      if (block) {
-        grads.push(block.css);
-        if (block.animated) animated = true;
-      }
+      const css = buildGradientCss(readMode(theme, k), SELECTORS[k], k === 'dark' || k === 'oled');
+      if (css) grads.push(css);
     });
     if (grads.length) {
       parts.push('');
       parts.push('/* Gradient background */');
       parts.push(grads.join('\n'));
-      if (animated) parts.push(GRADIENT_KEYFRAMES);
     }
 
     // Custom CSS: each mode's block, scoped exactly as TDP's buildCustomCss
@@ -895,7 +1064,8 @@ CONVERTER_SRC = r"""/* =========================================================
       });
     }
     if (modeKey === 'oled') Object.assign(vars, OLED_OVERRIDE);
-    const gradient = mode.gradientEnabled ? gradientLayers(mode) : null;
+    const dark = modeKey === 'dark' || modeKey === 'oled';
+    const gradient = mode.gradientEnabled ? Object.assign(gradientLayers(mode, dark), gradientAnimationCss(mode)) : null;
     const customCSS = mode.customCssEnabled && typeof mode.customCSS === 'string' ? mode.customCSS : '';
     return { modeKey, vars, customCSS, gradient, transparent: false };
   }
@@ -906,17 +1076,22 @@ CONVERTER_SRC = r"""/* =========================================================
     themeVars, getVariablesMap, paletteVars, accentVars, manualOverrideVars,
     baseScaleVars, baseStepName, ownColorsYield,
     rampLightness, rampStepColor, cssNum,
-    adjustHexIntensity, gradientLayers, accentColor,
+    gradientLayers, gradientBackdrop, gradientStrengthColor, gradientAt,
+    gradientDrift, gradientSpeed, gradientAnimationCss, GRADIENT_DRIFT,
+    buildGradientCss, buildGradientStructuralCss,
+    getBgRules, bgPair, _overrideDecls,
+    luminance, darkestStop, hexToRgba,
+    accentColor,
     readMode, convert, previewFeed,
-    SELECTORS, OLED_OVERRIDE, gradientBlock,
+    SELECTORS, OLED_OVERRIDE,
   };
 })();
 
 """
 PREVIEW_SRC = r"""/* ========================================
    Theme Designer Pro website
-   Live preview engine: gradients, Canvas FX,
-   themes, and CSS presets
+   Live preview engine: Canvas FX and the
+   sandboxed mock UI
    ======================================== */
 
 (function () {
@@ -924,131 +1099,6 @@ PREVIEW_SRC = r"""/* ========================================
 
   // The mock's logo resolves against this script, so it loads from any page
   const LOGO = new URL('owui-logo.png', (document.currentScript && document.currentScript.src) || location.href).href;
-
-  // ---- OKLCH palette math (mirrors the designer's generator) ----
-
-  const STEPS = [50, 100, 200, 300, 400, 500, 600, 700, 800, 850, 900, 950];
-  const LIGHTNESS_MAP = {
-    50: 0.98, 100: 0.94, 200: 0.92, 300: 0.85, 400: 0.77, 500: 0.69,
-    600: 0.51, 700: 0.42, 800: 0.32, 850: 0.27, 900: 0.2, 950: 0.16,
-  };
-
-  // The accents a theme's CSS reads: [mode field, custom property, hue shift]
-  const ACCENTS = [['accent', '--tdp-accent', 0], ['accent2', '--tdp-accent-2', 40], ['accent3', '--tdp-accent-3', -40]];
-
-  // The designer's generated accent (generatedAccent), c in thousandths
-  function accentColor(h, c, dark, shift) {
-    const ac = c > 0 ? Math.min(0.18, Math.max(0.06, c / 250)) : 0;
-    return `oklch(${dark ? 0.74 : 0.56} ${ac.toFixed(3)} ${((h + shift + 360) % 360).toFixed(1)})`;
-  }
-
-  // modeKey ('dark', 'oled', 'light' or 'her', Dark when left out) only
-  // decides how light the generated accents are
-  function themeVars(mode, modeKey) {
-    const vars = {};
-    const paletteOn = !mode || mode.paletteEnabled !== false;
-    const h = mode && mode.h != null ? mode.h : 250;
-    const c = paletteOn && mode ? (mode.c || 0) / 1000 : 0;
-    const l = mode && mode.l != null ? mode.l / 100 : 0.2;
-    const deltaL = paletteOn ? l - 0.2 : 0;
-    const ov = (paletteOn && mode && mode.overrides) || {};
-
-    // Not colors: the frame reads these to give Canvas FX the theme's accents
-    vars['--tdp-hue'] = String(h);
-    vars['--tdp-chroma'] = String(paletteOn && mode ? (mode.c || 0) : 0);
-    STEPS.forEach((step) => {
-      const targetL = Math.max(0, Math.min(0.98, LIGHTNESS_MAP[step] + deltaL));
-      const computed = `oklch(${targetL.toFixed(3)} ${c.toFixed(3)} ${c === 0 ? 0 : h})`;
-      vars[`--color-gray-${step}`] = ov[`--color-gray-${step}`] || computed;
-    });
-
-    // The theme's accents for its CSS: a mode's own '#rrggbb', or the one
-    // the designer generates from the hue (as buildCanvasTheme does)
-    const dark = modeKey !== 'light' && modeKey !== 'her';
-    ACCENTS.forEach(([key, name, shift]) => {
-      const set = mode && typeof mode[key] === 'string' && /^#[0-9a-fA-F]{6}$/.test(mode[key]) ? mode[key].toLowerCase() : '';
-      vars[name] = set || accentColor(Number(h) || 0, paletteOn && mode ? Number(mode.c) || 0 : 0, dark, shift);
-    });
-
-    // Manual variable overrides win over the generated palette
-    if (mode && mode.manualOverridesEnabled !== false && typeof mode.manualOverrides === 'string') {
-      mode.manualOverrides.split('\n').forEach((line) => {
-        const t = line.trim();
-        if (t.startsWith('--') && t.includes(':') && !/[{}]/.test(t)) {
-          const idx = t.indexOf(':');
-          vars[t.slice(0, idx).trim()] = t.slice(idx + 1).replace(/;\s*$/, '').trim();
-        }
-      });
-    }
-    return vars;
-  }
-
-  // ---- Gradient CSS (mirrors the designer's buildGradientCss) ----
-
-  function adjustHexIntensity(hex, intensity) {
-    hex = String(hex || '').replace('#', '');
-    if (hex.length === 3) hex = hex.split('').map((ch) => ch + ch).join('');
-    if (!/^[0-9a-fA-F]{6}$/.test(hex)) return '#' + (hex || '000000');
-    const factor = intensity / 100;
-    const rgb = [0, 2, 4].map((i) => {
-      const v = parseInt(hex.slice(i, i + 2), 16);
-      return Math.max(0, Math.min(255, Math.round(128 + (v - 128) * factor)));
-    });
-    return '#' + rgb.map((v) => v.toString(16).padStart(2, '0')).join('');
-  }
-
-  // Accepts a full gradient preset object (raw file) or a theme mode's gradient* fields
-  function gradientLayers(g) {
-    const type = g.type || g.gradientType || 'linear';
-    const intensity = firstOf(g.intensity, g.gradientIntensity, 85);
-    const animated = !!(g.animation || g.gradientAnimation || g.animated);
-    const speed = firstOf(g.speed, g.gradientAnimationSpeed, 8);
-
-    if (type === 'mesh') {
-      const points = g.meshPoints || g.gradientMeshPoints || [];
-      if (points.length < 2) return null;
-      const bg = g.meshBgColor || g.gradientMeshBgColor || '#0a0a12';
-      const layers = points
-        .map((p) => `radial-gradient(at ${p.x}% ${p.y}%, ${adjustHexIntensity(p.color, intensity)} 0%, transparent ${p.spread}%)`)
-        .join(', ');
-      return { background: bg, backgroundImage: layers, animated, speed };
-    }
-
-    const stops = g.stops || g.gradientStops || [];
-    if (stops.length < 2) return null;
-    const stopsStr = [...stops]
-      .sort((a, b) => (a.position || 0) - (b.position || 0))
-      .map((s) => `${adjustHexIntensity(s.color, intensity)} ${s.position || 0}%`)
-      .join(', ');
-
-    let fn;
-    if (type === 'radial') {
-      const shape = firstOf(g.radialShape, g.gradientRadialShape, 'ellipse');
-      const size = firstOf(g.radialSize, g.gradientRadialSize, 'farthest-corner');
-      const x = firstOf(g.radialPosX, g.gradientRadialPosX, 50);
-      const y = firstOf(g.radialPosY, g.gradientRadialPosY, 50);
-      fn = `radial-gradient(${shape} ${size} at ${x}% ${y}%, ${stopsStr})`;
-    } else {
-      const angle = firstOf(g.angle, g.gradientAngle, 135);
-      fn = `linear-gradient(${angle}deg, ${stopsStr})`;
-    }
-    return { background: null, backgroundImage: fn, animated, speed };
-  }
-
-  function firstOf() {
-    for (const v of arguments) if (v != null) return v;
-  }
-
-  function applyGradientToEl(el, layers) {
-    el.style.background = '';
-    el.style.animation = '';
-    if (layers.background) el.style.backgroundColor = layers.background;
-    el.style.backgroundImage = layers.backgroundImage;
-    if (layers.animated) {
-      el.style.backgroundSize = '300% 300%';
-      el.style.animation = `tdp-preview-gradient-shift ${layers.speed}s ease infinite`;
-    }
-  }
 
   // ---- Canvas FX engine (Worker-only, mirrors the designer's protocol) ----
   //
@@ -1595,11 +1645,13 @@ PREVIEW_SRC = r"""/* ========================================
   .chat-user .bubble { background: transparent; }`
       : '';
     // In-iframe gradient: body background layers, exactly like the designer's
-    // gradient section (emitted before custom CSS so cascade order matches)
+    // gradient section (emitted before custom CSS so cascade order matches).
+    // The animation is the @property drift (animCss + keyframesCss) the
+    // converter emits, so the preview moves the way the served CSS does.
     const g = opts.gradient;
     const gradientCSS = g
-      ? `body { ${g.background ? `background-color: ${g.background} !important;` : ''} background-image: ${g.backgroundImage} !important; background-attachment: fixed !important; ${g.animated ? `background-size: 300% 300% !important; animation: tdp-preview-gradient-shift ${g.speed}s ease infinite;` : ''} }
-${g.animated ? '@keyframes tdp-preview-gradient-shift { 0% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } 100% { background-position: 0% 50%; } }' : ''}`
+      ? `body { ${g.background ? `background-color: ${g.background} !important;` : ''} background-image: ${g.backgroundImage} !important; background-attachment: fixed !important; ${g.animated ? g.animCss : ''} }
+${g.animated ? g.keyframesCss : ''}`
       : '';
 
     return `<!DOCTYPE html>
@@ -4272,20 +4324,7 @@ ${opts.canvasScript ? `<script type="application/json" id="cfx-src">${JSON.strin
   // ---- Export for the converter tool (verbatim from the repo) ----
 
   window.TDPEngine = {
-    themeVars,
-    gradientLayers,
-    adjustHexIntensity,
     buildMockSrcdoc,
-    modeVars(mode, modeKey) {
-      const vars = themeVars(mode, modeKey);
-      if (modeKey === 'oled') {
-        vars['--color-gray-800'] = '#101010';
-        vars['--color-gray-850'] = '#050505';
-        vars['--color-gray-900'] = '#000000';
-        vars['--color-gray-950'] = '#000000';
-      }
-      return vars;
-    },
   };
 })();
 """
