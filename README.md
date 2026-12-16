@@ -5,6 +5,8 @@
 
 **A lightweight skin engine for Open WebUI.** Feed it any [Theme Designer Pro](https://github.com/silentoplayz/theme-designer-pro-presets) theme JSON, and Skin-Smith reproduces the Studio's full result as Open WebUI Custom CSS: the theme's palette, accents, manual overrides, its gradient in every mode, the structural layer that lets Open WebUI's panels show the theme through, and its custom CSS scoped to the mode it belongs to — applied cleanly for every user, persisted across restarts, from a single readable, self-contained function file. Keep your themes in the built-in library and switch between them anytime. **Pure CSS — no server, no frameworks, no runtime** — and **no theme baked into the file**: the themes come from TDP's JSON, a source many of us already know and love.
 
+> **v0.23.0 — the previewer carries no runtime.** The `/skin` preview is the sandboxed mock UI alone — TDP's mock without its Canvas FX engine — so the preview shows exactly what the CSS ships: palette, gradients, structural layer, custom CSS. The applied skin was never affected: themes convert the same way, byte for byte. Same one small file — update the function, **Apply & Save**.
+
 > **v0.22.0 — the converter is re-synced to TDP v1.28.0.** The gradient, structural and custom-CSS math is now TDP's shipping generator ported verbatim, so a theme converts the way the Studio produces it. Gradient strength fades each stop toward the page's own background, the gradient animates with the gentle drift the Studio's does, and the structural layer knows Open WebUI 0.14.0's new DOM — the full-screen Settings page, the message input, the file editor. Manual overrides are parsed the way TDP parses them, so a malformed one can't sneak anything into the CSS. Same one small file — update the function, **Apply & Save**.
 
 > **v0.21.0 — the theme drives Open WebUI's base color scale.** The palette now sets the base scale (`--app-base-0` … `--app-base-1000`, seeded by `--app-bg` / `--app-fg`) that Open WebUI's own UI reads, so the theme's colors land directly on its panels — the Studio result, held. Lightness stays readable at every slider position, and a user's own Theme Colors (Settings > General) win over the palette. Same one small file — update the function, **Apply & Save**.
@@ -42,7 +44,7 @@ In the JSON, two things carry no effect in Skin-Smith, and we say so honestly:
 
 - Not a full TDP extension. TDP's runtime (SSE, Web Workers, Canvas FX, fonts, scripts) is deliberately **not** replicated — Skin-Smith delivers the CSS result.
 - Not a theme collection. Make your theme in the [TDP Studio](https://silentoplayz.github.io/theme-designer-pro-presets/studio/), export the JSON, and Skin-Smith brings it to life.
-- The previewer on the `/skin` page is TDP's own previewer, so the preview shows a bit more than the final CSS. The skin that ships is pure CSS: what **Apply & Save** serves is exactly the CSS Skin-Smith emits.
+- The previewer on the `/skin` page is TDP's own sandboxed mock — minus its Canvas FX runtime — so it shows the palette, gradients, structural layer and custom CSS, and nothing animated behind the panels. The skin that ships is pure CSS: what **Apply & Save** serves is exactly the CSS Skin-Smith emits.
 
 **🎨 Theme Designer Pro Studio → https://silentoplayz.github.io/theme-designer-pro-presets/studio/**
 
