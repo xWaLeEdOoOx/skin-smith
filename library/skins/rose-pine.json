@@ -1,0 +1,118 @@
+{
+  "name": "Rosé Pine",
+  "version": "1.0.0",
+  "author": "Skin-Smith Library",
+  "description": "All natural pine, faux fur and a bit of soho vibes — a muted rose-gold dark and a warm parchment light.",
+  "dark": {
+    "h": 289,
+    "c": 32,
+    "l": 16,
+    "paletteEnabled": true,
+    "overrides": {},
+    "locks": {},
+    "manualOverrides": "",
+    "manualOverridesEnabled": false,
+    "customCSS": "",
+    "customCssEnabled": false,
+    "autoScope": true,
+    "canvasEnabled": false,
+    "accent": "#c4a7e7",
+    "accent2": "#ebbcba",
+    "themeShowAuth": true,
+    "customCssShowAuth": true,
+    "canvasShowAuth": true,
+    "gradientShowAuth": true,
+    "gradientEnabled": true,
+    "gradientType": "linear",
+    "gradientAngle": 135,
+    "gradientStops": [
+      {
+        "color": "#191724",
+        "position": 0
+      },
+      {
+        "color": "#312b3f",
+        "position": 100
+      }
+    ],
+    "gradientIntensity": 100,
+    "gradientAnimation": false
+  },
+  "light": {
+    "h": 72,
+    "c": 11,
+    "l": 22,
+    "paletteEnabled": true,
+    "overrides": {},
+    "locks": {},
+    "manualOverrides": "",
+    "manualOverridesEnabled": false,
+    "customCSS": "",
+    "customCssEnabled": false,
+    "autoScope": true,
+    "canvasEnabled": false,
+    "accent": "#907aa9",
+    "accent2": "#d7827e",
+    "themeShowAuth": true,
+    "customCssShowAuth": true,
+    "canvasShowAuth": true,
+    "gradientShowAuth": true,
+    "gradientEnabled": false
+  },
+  "oled": {
+    "h": 289,
+    "c": 32,
+    "l": 0,
+    "paletteEnabled": true,
+    "overrides": {},
+    "locks": {},
+    "manualOverrides": "",
+    "manualOverridesEnabled": false,
+    "customCSS": "",
+    "customCssEnabled": false,
+    "autoScope": true,
+    "canvasEnabled": false,
+    "accent": "#c4a7e7",
+    "accent2": "#ebbcba",
+    "themeShowAuth": true,
+    "customCssShowAuth": true,
+    "canvasShowAuth": true,
+    "gradientShowAuth": true,
+    "gradientEnabled": false
+  },
+  "her": {
+    "h": 4,
+    "c": 28,
+    "l": 22,
+    "paletteEnabled": true,
+    "overrides": {},
+    "locks": {},
+    "manualOverrides": "",
+    "manualOverridesEnabled": false,
+    "customCSS": "",
+    "customCssEnabled": false,
+    "autoScope": true,
+    "canvasEnabled": false,
+    "accent": "#eb6f92",
+    "accent2": "#d7827e",
+    "themeShowAuth": true,
+    "customCssShowAuth": true,
+    "canvasShowAuth": true,
+    "gradientShowAuth": true,
+    "gradientEnabled": true,
+    "gradientType": "linear",
+    "gradientAngle": 135,
+    "gradientStops": [
+      {
+        "color": "#faf4ed",
+        "position": 0
+      },
+      {
+        "color": "#f9e7e4",
+        "position": 100
+      }
+    ],
+    "gradientIntensity": 100,
+    "gradientAnimation": false
+  }
+}

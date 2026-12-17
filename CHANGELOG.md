@@ -3,6 +3,25 @@
 All notable changes to Skin-Smith, newest first. The version number lives in the
 function docstring of `skin-smith.py` (`version:`).
 
+## v0.25.0 — 2026-12-17
+
+- **The Skin-Smith Library.** A second gallery source, curated in-repo under
+  `library/`: twelve classic looks from the open-source community —
+  Catppuccin, Tokyo Night, One Dark, GitHub, Dracula, Nord, Solarized,
+  Rosé Pine, Everforest, Monokai, SynthWave '84, Gruvbox — seeded from
+  popularity data (Zed's install counts, OpenCode's built-ins, the VS Code
+  staples), not invented. Each skin is a faithful reinterpretation authored in
+  the Theme Designer Pro theme schema, credits its original project, and runs
+  through the same converter as every other theme. Pure CSS — never a runtime.
+- **Categories.** Skins carry categories (pastel, night, classic, warm, retro,
+  neon, …); the gallery grows a category chip row built from whichever source
+  is loaded — Theme Designer Pro's catalog simply has none, so the row hides.
+- **Still one file, still optional.** The library is data, not code: the
+  source picker reads its raw catalog URL, the engine is untouched by it, and
+  everything — Apply & Save, persistence, the converter, the gate — keeps
+  working fully offline. Add a skin by PR; no new server routes, no new
+  dependencies, no theme baked into the file.
+
 ## v0.24.0 — 2026-12-17
 
 - **Gallery.** The `/skin` page grows a **Gallery** tab beside the Library. It
