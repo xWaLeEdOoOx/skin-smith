@@ -1,0 +1,118 @@
+{
+  "name": "One Dark",
+  "version": "1.0.0",
+  "author": "Skin-Smith Library",
+  "description": "Atom's One Dark, the most familiar dark palette in modern editors — soft grey-blue base, violet and blue accents.",
+  "dark": {
+    "h": 264,
+    "c": 16,
+    "l": 18,
+    "paletteEnabled": true,
+    "overrides": {},
+    "locks": {},
+    "manualOverrides": "",
+    "manualOverridesEnabled": false,
+    "customCSS": "",
+    "customCssEnabled": false,
+    "autoScope": true,
+    "canvasEnabled": false,
+    "accent": "#c678dd",
+    "accent2": "#61afef",
+    "themeShowAuth": true,
+    "customCssShowAuth": true,
+    "canvasShowAuth": true,
+    "gradientShowAuth": true,
+    "gradientEnabled": true,
+    "gradientType": "linear",
+    "gradientAngle": 135,
+    "gradientStops": [
+      {
+        "color": "#282c34",
+        "position": 0
+      },
+      {
+        "color": "#3e374c",
+        "position": 100
+      }
+    ],
+    "gradientIntensity": 100,
+    "gradientAnimation": false
+  },
+  "light": {
+    "h": 90,
+    "c": 0,
+    "l": 20,
+    "paletteEnabled": true,
+    "overrides": {},
+    "locks": {},
+    "manualOverrides": "",
+    "manualOverridesEnabled": false,
+    "customCSS": "",
+    "customCssEnabled": false,
+    "autoScope": true,
+    "canvasEnabled": false,
+    "accent": "#a626a4",
+    "accent2": "#4078f2",
+    "themeShowAuth": true,
+    "customCssShowAuth": true,
+    "canvasShowAuth": true,
+    "gradientShowAuth": true,
+    "gradientEnabled": false
+  },
+  "oled": {
+    "h": 264,
+    "c": 16,
+    "l": 0,
+    "paletteEnabled": true,
+    "overrides": {},
+    "locks": {},
+    "manualOverrides": "",
+    "manualOverridesEnabled": false,
+    "customCSS": "",
+    "customCssEnabled": false,
+    "autoScope": true,
+    "canvasEnabled": false,
+    "accent": "#c678dd",
+    "accent2": "#61afef",
+    "themeShowAuth": true,
+    "customCssShowAuth": true,
+    "canvasShowAuth": true,
+    "gradientShowAuth": true,
+    "gradientEnabled": false
+  },
+  "her": {
+    "h": 28,
+    "c": 28,
+    "l": 20,
+    "paletteEnabled": true,
+    "overrides": {},
+    "locks": {},
+    "manualOverrides": "",
+    "manualOverridesEnabled": false,
+    "customCSS": "",
+    "customCssEnabled": false,
+    "autoScope": true,
+    "canvasEnabled": false,
+    "accent": "#e45649",
+    "accent2": "#4078f2",
+    "themeShowAuth": true,
+    "customCssShowAuth": true,
+    "canvasShowAuth": true,
+    "gradientShowAuth": true,
+    "gradientEnabled": true,
+    "gradientType": "linear",
+    "gradientAngle": 135,
+    "gradientStops": [
+      {
+        "color": "#fafafa",
+        "position": 0
+      },
+      {
+        "color": "#f8eae8",
+        "position": 100
+      }
+    ],
+    "gradientIntensity": 100,
+    "gradientAnimation": false
+  }
+}

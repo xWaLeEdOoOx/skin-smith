@@ -1,0 +1,118 @@
+{
+  "name": "Monokai",
+  "version": "1.0.0",
+  "author": "Skin-Smith Library",
+  "description": "The Sublime-era classic — a warm charcoal base with hot pink and lime, the palette a generation of devs typed in.",
+  "dark": {
+    "h": 103,
+    "c": 18,
+    "l": 18,
+    "paletteEnabled": true,
+    "overrides": {},
+    "locks": {},
+    "manualOverrides": "",
+    "manualOverridesEnabled": false,
+    "customCSS": "",
+    "customCssEnabled": false,
+    "autoScope": true,
+    "canvasEnabled": false,
+    "accent": "#f92672",
+    "accent2": "#a6e22e",
+    "themeShowAuth": true,
+    "customCssShowAuth": true,
+    "canvasShowAuth": true,
+    "gradientShowAuth": true,
+    "gradientEnabled": true,
+    "gradientType": "linear",
+    "gradientAngle": 135,
+    "gradientStops": [
+      {
+        "color": "#272822",
+        "position": 0
+      },
+      {
+        "color": "#44282d",
+        "position": 100
+      }
+    ],
+    "gradientIntensity": 100,
+    "gradientAnimation": false
+  },
+  "light": {
+    "h": 107,
+    "c": 8,
+    "l": 20,
+    "paletteEnabled": true,
+    "overrides": {},
+    "locks": {},
+    "manualOverrides": "",
+    "manualOverridesEnabled": false,
+    "customCSS": "",
+    "customCssEnabled": false,
+    "autoScope": true,
+    "canvasEnabled": false,
+    "accent": "#ae0f54",
+    "accent2": "#75a738",
+    "themeShowAuth": true,
+    "customCssShowAuth": true,
+    "canvasShowAuth": true,
+    "gradientShowAuth": true,
+    "gradientEnabled": false
+  },
+  "oled": {
+    "h": 103,
+    "c": 18,
+    "l": 0,
+    "paletteEnabled": true,
+    "overrides": {},
+    "locks": {},
+    "manualOverrides": "",
+    "manualOverridesEnabled": false,
+    "customCSS": "",
+    "customCssEnabled": false,
+    "autoScope": true,
+    "canvasEnabled": false,
+    "accent": "#f92672",
+    "accent2": "#a6e22e",
+    "themeShowAuth": true,
+    "customCssShowAuth": true,
+    "canvasShowAuth": true,
+    "gradientShowAuth": true,
+    "gradientEnabled": false
+  },
+  "her": {
+    "h": 62,
+    "c": 28,
+    "l": 20,
+    "paletteEnabled": true,
+    "overrides": {},
+    "locks": {},
+    "manualOverrides": "",
+    "manualOverridesEnabled": false,
+    "customCSS": "",
+    "customCssEnabled": false,
+    "autoScope": true,
+    "canvasEnabled": false,
+    "accent": "#fd971f",
+    "accent2": "#75a738",
+    "themeShowAuth": true,
+    "customCssShowAuth": true,
+    "canvasShowAuth": true,
+    "gradientShowAuth": true,
+    "gradientEnabled": true,
+    "gradientType": "linear",
+    "gradientAngle": 135,
+    "gradientStops": [
+      {
+        "color": "#f8f8f2",
+        "position": 0
+      },
+      {
+        "color": "#f9eedd",
+        "position": 100
+      }
+    ],
+    "gradientIntensity": 100,
+    "gradientAnimation": false
+  }
+}

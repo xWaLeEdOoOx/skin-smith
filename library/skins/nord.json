@@ -1,0 +1,118 @@
+{
+  "name": "Nord",
+  "version": "1.0.0",
+  "author": "Skin-Smith Library",
+  "description": "Arctic, north-bluish colour palette — Polar Night's calm base, Frost's icy accents, a light Snow Storm for daytime.",
+  "dark": {
+    "h": 266,
+    "c": 29,
+    "l": 18,
+    "paletteEnabled": true,
+    "overrides": {},
+    "locks": {},
+    "manualOverrides": "",
+    "manualOverridesEnabled": false,
+    "customCSS": "",
+    "customCssEnabled": false,
+    "autoScope": true,
+    "canvasEnabled": false,
+    "accent": "#88c0d0",
+    "accent2": "#81a1c1",
+    "themeShowAuth": true,
+    "customCssShowAuth": true,
+    "canvasShowAuth": true,
+    "gradientShowAuth": true,
+    "gradientEnabled": true,
+    "gradientType": "linear",
+    "gradientAngle": 135,
+    "gradientStops": [
+      {
+        "color": "#2e3440",
+        "position": 0
+      },
+      {
+        "color": "#3b4854",
+        "position": 100
+      }
+    ],
+    "gradientIntensity": 100,
+    "gradientAnimation": false
+  },
+  "light": {
+    "h": 261,
+    "c": 7,
+    "l": 20,
+    "paletteEnabled": true,
+    "overrides": {},
+    "locks": {},
+    "manualOverrides": "",
+    "manualOverridesEnabled": false,
+    "customCSS": "",
+    "customCssEnabled": false,
+    "autoScope": true,
+    "canvasEnabled": false,
+    "accent": "#5e81ac",
+    "accent2": "#81a1c1",
+    "themeShowAuth": true,
+    "customCssShowAuth": true,
+    "canvasShowAuth": true,
+    "gradientShowAuth": true,
+    "gradientEnabled": false
+  },
+  "oled": {
+    "h": 266,
+    "c": 29,
+    "l": 0,
+    "paletteEnabled": true,
+    "overrides": {},
+    "locks": {},
+    "manualOverrides": "",
+    "manualOverridesEnabled": false,
+    "customCSS": "",
+    "customCssEnabled": false,
+    "autoScope": true,
+    "canvasEnabled": false,
+    "accent": "#88c0d0",
+    "accent2": "#81a1c1",
+    "themeShowAuth": true,
+    "customCssShowAuth": true,
+    "canvasShowAuth": true,
+    "gradientShowAuth": true,
+    "gradientEnabled": false
+  },
+  "her": {
+    "h": 333,
+    "c": 28,
+    "l": 20,
+    "paletteEnabled": true,
+    "overrides": {},
+    "locks": {},
+    "manualOverrides": "",
+    "manualOverridesEnabled": false,
+    "customCSS": "",
+    "customCssEnabled": false,
+    "autoScope": true,
+    "canvasEnabled": false,
+    "accent": "#b48ead",
+    "accent2": "#81a1c1",
+    "themeShowAuth": true,
+    "customCssShowAuth": true,
+    "canvasShowAuth": true,
+    "gradientShowAuth": true,
+    "gradientEnabled": true,
+    "gradientType": "linear",
+    "gradientAngle": 135,
+    "gradientStops": [
+      {
+        "color": "#eceff4",
+        "position": 0
+      },
+      {
+        "color": "#e6e5ed",
+        "position": 100
+      }
+    ],
+    "gradientIntensity": 100,
+    "gradientAnimation": false
+  }
+}
